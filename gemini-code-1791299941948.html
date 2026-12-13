@@ -377,11 +377,10 @@
     <span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span>
     <h1>Sản lượng gia công HEV</h1>
     <p class="muted">Đăng nhập bằng tài khoản được cấp để mở bảng điều hành.</p>
-    <div class="field"><label for="loginUsername">Tên đăng nhập</label><input id="loginUsername" class="control" type="text" autocomplete="username" placeholder="Nhập tên đăng nhập" required></div>
+    <div class="field"><label for="loginUsername">Email</label><input id="loginUsername" class="control" type="email" autocomplete="username" placeholder="Nhập email" required></div>
     <div class="field"><label for="loginPassword">Mật khẩu</label><input id="loginPassword" class="control" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" required></div>
     <p id="loginMessage" class="dialog-message" role="alert" hidden></p>
-    <button id="loginButton" class="button button-primary" type="submit">Đăng nhập</button>
-    <p id="loginHint" class="help" hidden></p>
+    <button id="loginButton" class="button button-primary" type="submit" disabled>Đăng nhập</button>
     <p class="help">Dữ liệu được lưu và đồng bộ trực tuyến qua Firebase Firestore.</p>
   </form>
 </div>
@@ -395,7 +394,6 @@
     <nav class="nav-links" aria-label="Màn hình làm việc">
       <button class="nav-button" type="button" data-view="lots" aria-current="page">Danh sách lô</button>
       <button class="nav-button" type="button" data-view="summary" data-admin hidden>Báo cáo và Excel</button>
-      <button class="nav-button" type="button" data-view="users" data-admin hidden>Tài khoản</button>
     </nav>
     <div class="sidebar-foot"><strong>Lưu trên đám mây</strong>Dữ liệu đồng bộ qua Firebase Firestore.</div>
   </aside>
@@ -423,7 +421,6 @@
     <nav id="mobileNav" class="mobile-nav" aria-label="Màn hình làm việc" hidden>
       <button class="nav-button" type="button" data-view="lots" aria-current="page">Danh sách lô</button>
       <button class="nav-button" type="button" data-view="summary" data-admin hidden>Báo cáo và Excel</button>
-      <button class="nav-button" type="button" data-view="users" data-admin hidden>Tài khoản</button>
       <button class="nav-button" type="button" data-import data-admin hidden>Nhập Excel</button>
     </nav>
     <main>
@@ -587,36 +584,6 @@
         </details>
       </div>
 
-      <div id="usersView" hidden>
-        <div class="intro">
-          <div><h1>Quản lý tài khoản</h1><p>Tạo và phân quyền tài khoản cho quản trị viên, kho nhận hàng và các cơ sở.</p></div>
-        </div>
-        <section class="panel" aria-labelledby="createUserTitle">
-          <div class="panel-heading"><h2 id="createUserTitle">Tạo tài khoản mới</h2></div>
-          <form id="createUserForm" class="user-form">
-            <div class="user-form-grid">
-              <div class="field"><label for="newUsername">Tên đăng nhập</label><input id="newUsername" class="control" type="text" placeholder="Ví dụ: kho1, f1979" required></div>
-              <div class="field"><label for="newDisplayName">Tên hiển thị</label><input id="newDisplayName" class="control" type="text" placeholder="Ví dụ: Kho nhận ca sáng" required></div>
-              <div class="field"><label for="newPassword">Mật khẩu</label><input id="newPassword" class="control" type="password" placeholder="Tối thiểu 4 ký tự" required></div>
-              <div class="field"><label for="newUserRole">Vai trò</label><select id="newUserRole" class="control"></select></div>
-              <div id="newCustomFacilityGroup" class="field" hidden><label for="newCustomFacility">Mã cơ sở mới</label><input id="newCustomFacility" class="control" type="text" placeholder="Ví dụ: F2026"></div>
-            </div>
-            <div class="user-form-actions">
-              <p id="createUserMessage" class="dialog-message" role="alert" hidden></p>
-              <button id="createUserButton" class="button button-primary" type="submit">Tạo tài khoản</button>
-            </div>
-          </form>
-        </section>
-        <section class="panel" style="margin-top: 14px;" aria-labelledby="usersListTitle">
-          <div class="panel-heading"><h2 id="usersListTitle">Danh sách tài khoản <span id="userCount" class="count-pill"></span></h2></div>
-          <div class="table-wrap">
-            <table aria-label="Danh sách tài khoản">
-              <thead><tr><th scope="col">Tên đăng nhập</th><th scope="col">Tên hiển thị</th><th scope="col">Vai trò</th><th scope="col">Trạng thái</th><th scope="col" class="numeric">Thao tác</th></tr></thead>
-              <tbody id="usersBody"></tbody>
-            </table>
-          </div>
-        </section>
-      </div>
     </main>
   </div>
 </div>
@@ -775,7 +742,7 @@
     </div>
     <div class="field">
       <label for="newPasswordInput">Mật khẩu mới</label>
-      <input id="newPasswordInput" class="control" type="password" autocomplete="new-password" placeholder="Tối thiểu 4 ký tự" required>
+      <input id="newPasswordInput" class="control" type="password" autocomplete="new-password" placeholder="Tối thiểu 12 ký tự" required>
     </div>
     <div class="field">
       <label for="confirmPasswordInput">Nhập lại mật khẩu mới</label>
@@ -792,8 +759,13 @@
 
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
-import { getFirestore, doc, getDoc, getDocFromServer, runTransaction, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
-
+import {
+  EmailAuthProvider, getAuth, onAuthStateChanged, reauthenticateWithCredential,
+  signInWithEmailAndPassword, signOut as firebaseSignOut, updatePassword
+} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+import {
+  collection, doc, getDocsFromServer, getFirestore, onSnapshot, query, runTransaction, where
+} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 const firebaseConfig = {
   apiKey: "AIzaSyDkg0LOe366IA1AJ4wdJRCzgPBzT3_blHc",
   authDomain: "hev-hw.firebaseapp.com",
@@ -803,28 +775,152 @@ const firebaseConfig = {
   appId: "1:847919221033:web:1e5c141df446bcc74b8f38"
 };
 
-const firebaseApp = initializeApp(firebaseConfig);
-const db = getFirestore(firebaseApp);
-const lotsDocRef = doc(db, 'hev_app', 'lots_v1');
-const usersDocRef = doc(db, 'hev_app', 'users_v1');
-const legacyStorageKey = 'hevLotsDataV13';
-const sessionKey = 'hevUserSessionV1';
-let migrationPromise = null;
-let defaultAdminPromise = null;
+const configured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.authDomain && firebaseConfig.appId);
+const app = configured ? initializeApp(firebaseConfig) : null;
+const auth = app ? getAuth(app) : null;
+const db = app ? getFirestore(app) : null;
+const lotCollection = 'hev_lots';
+
+const currentAuthUser = () => auth?.currentUser;
+const observeAuth = callback => onAuthStateChanged(auth, callback);
+const login = (email, password) => signInWithEmailAndPassword(auth, email, password);
+const signOut = () => firebaseSignOut(auth);
+
+async function changePassword(current, next) {
+  const user = currentAuthUser();
+  if (!user?.email) throw appError('Phiên đăng nhập đã kết thúc. Hãy đăng nhập lại.');
+  await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, current));
+  await updatePassword(user, next);
+}
+
+function observeProfile(uid, callback, onError) {
+  return onSnapshot(doc(db, 'hev_profiles', uid), { includeMetadataChanges: true }, snapshot => {
+    if (snapshot.metadata.fromCache) return;
+    const profile = snapshot.data();
+    const validRole = ['ADMIN', 'RECEIVER'].includes(profile?.role) ||
+      (profile?.role === 'FACILITY' && /^[A-Z0-9][A-Z0-9 _-]{0,31}$/.test(profile.facility ?? '') &&
+        !['ALL', 'ADMIN', 'RECEIVER'].includes(profile.facility));
+    callback(profile?.active === true && validRole && typeof profile.displayName === 'string' &&
+      profile.displayName.trim() && profile.displayName.length <= 120 ? profile : null);
+  }, onError);
+}
+
+function lotsQuery(user) {
+  const lots = collection(db, lotCollection);
+  return ['ADMIN', 'RECEIVER'].includes(user.role) ? lots : query(lots, where('facility', '==', user.role));
+}
+
+function fields(item) {
+  return {
+    facility: item.facility, code: item.code, lot: item.lot,
+    qty: item.qty, doneQty: item.doneQty, waitQty: item.waitQty,
+    date: item.date || '', deliveryDate: item.deliveryDate || '', history: item.history ?? []
+  };
+}
+
+function snapshotLots(snapshot) {
+  return snapshot.docs.map(entry => ({ id: entry.id, ...fields(entry.data()) }));
+}
+
+function observeLots(user, callback, onError) {
+  return onSnapshot(lotsQuery(user), { includeMetadataChanges: true }, snapshot => {
+    if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) callback(snapshotLots(snapshot));
+  }, onError);
+}
+
+async function loadLots(user) {
+  return snapshotLots(await getDocsFromServer(lotsQuery(user)));
+}
+
+async function lotId(item) {
+  const key = JSON.stringify([item.facility, item.lot.toUpperCase()]);
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function lotVersion(value) {
+  if (!value) return '';
+  const data = fields(value);
+  data.history = data.history.map(entry => Object.fromEntries(Object.entries(entry).sort(([a], [b]) => a.localeCompare(b))));
+  return JSON.stringify(data);
+}
+
+function appError(message) {
+  return Object.assign(new Error(message), { code: 'hev/app' });
+}
+
+async function saveLots(user, before, after, sameSession) {
+  const previous = new Map(before.map(item => [String(item.id), item]));
+  const changes = [];
+  for (const item of after) {
+    const id = String(item.id);
+    const earlier = previous.get(id);
+    previous.delete(id);
+    if (lotVersion(earlier) === lotVersion(item)) continue;
+    changes.push({ before: earlier, after: fields(item), id: earlier ? id : await lotId(item) });
+  }
+  for (const [id, item] of previous) changes.push({ before: item, after: null, id });
+  if (!changes.length) return;
+  if (changes.length > 400) throw appError('Mỗi lần lưu tối đa 400 lô thay đổi. Hãy chia thành nhiều lần.');
+  if (new Set(changes.map(change => change.id)).size !== changes.length) {
+    throw appError('Có lô trùng mã cơ sở và số lô. Hãy kiểm tra lại tệp hoặc danh sách đã chọn.');
+  }
+
+  const refs = changes.map(change => doc(db, lotCollection, change.id));
+  await runTransaction(db, async transaction => {
+    if (!sameSession() || currentAuthUser()?.uid !== user.uid) {
+      throw appError('Phiên đăng nhập đã thay đổi. Hãy thử lại.');
+    }
+    const documents = await Promise.all(refs.map(ref => transaction.get(ref)));
+    for (const [index, snapshot] of documents.entries()) {
+      if (lotVersion(snapshot.data()) !== lotVersion(changes[index].before)) {
+        throw appError('Có lô vừa thay đổi ở máy khác. Hãy mở lại thao tác hoặc chọn lại tệp Excel.');
+      }
+    }
+    if (!sameSession()) throw appError('Phiên đăng nhập đã thay đổi. Hãy thử lại.');
+    refs.forEach((ref, index) => {
+      const { after } = changes[index];
+      if (after) transaction.set(ref, after);
+      else transaction.delete(ref);
+    });
+  });
+}
+
+function firestoreMessage(error) {
+  switch (error?.code) {
+    case 'hev/app': return error.message;
+    case 'permission-denied': return 'Firestore từ chối thao tác. Hãy kiểm tra quyền của tài khoản và Firestore Rules.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found': return 'Email hoặc mật khẩu không đúng.';
+    case 'auth/user-disabled': return 'Tài khoản đã bị khóa.';
+    case 'auth/too-many-requests': return 'Bạn đã thử quá nhiều lần. Hãy đợi rồi đăng nhập lại.';
+    case 'auth/weak-password':
+    case 'auth/password-does-not-meet-requirements': return 'Mật khẩu mới chưa đạt yêu cầu của Firebase Authentication.';
+    case 'auth/network-request-failed':
+    case 'unavailable': return 'Không kết nối được Firebase. Hãy kiểm tra mạng rồi thử lại.';
+    case 'resource-exhausted': return 'Firestore đã chạm giới hạn sử dụng. Hãy kiểm tra mục Usage trong Firebase Console.';
+    default: return 'Không hoàn tất được thao tác với Firestore. Hãy thử lại hoặc báo quản trị viên kiểm tra.';
+  }
+}
+
 
 const $ = id => document.getElementById(id);
 const number = new Intl.NumberFormat('vi-VN').format;
 const dateLabel = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'full' });
 const receiptTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 const displayKey = 'hevLotDisplay';
+let stopProfile = () => {};
+let stopLots = () => {};
+let sessionVersion = 0;
 const mobileLayout = window.matchMedia('(max-width: 720px)');
 const baseFacilities = ['KHC', 'F1979', 'F0040', 'F0025', 'F0198', 'F0370', 'M3311', 'F0131', 'F0949'];
 const rolesWithAllFacilities = ['ADMIN', 'RECEIVER'];
 const statusLabels = { PENDING: 'Đang làm', PARTIAL: 'Đã nhận một phần', WAITING: 'Chờ kho', DONE: 'Đã xong', INVALID: 'Cần kiểm tra' };
 const state = {
-  lots: [], users: [], user: null, role: null, view: 'lots', status: 'ALL', overdue: false, page: 1, visible: [],
+  lots: [], user: null, role: null, view: 'lots', status: 'ALL', overdue: false, page: 1, visible: [],
   selected: new Set(), bulk: false, bulkBusy: false, detail: null, warning: '', today: '', importPreview: null,
-  display: null, archiveBusy: false, passwordTarget: null
+  display: null, archiveBusy: false, passwordBusy: false
 };
 try {
   const preference = localStorage.getItem(displayKey);
@@ -841,7 +937,6 @@ const metricButtons = [...document.querySelectorAll('button.metric')];
 const quantityInput = $('quantityInput');
 const nextDate = $('nextDate');
 let toastTimeout;
-let sessionVersion = 0;
 
 function calendarDate(date) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part, index) =>
@@ -958,66 +1053,15 @@ function normalizeLots(saved) {
   });
 }
 
-function lotsFromSnapshot(snap) {
-  if (!snap.exists()) return [];
-  const data = snap.data();
-  return Array.isArray(data?.lots) ? normalizeLots(data.lots) : [];
-}
-
-function readLegacyLots() {
-  try {
-    const raw = localStorage.getItem(legacyStorageKey);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length ? normalizeLots(parsed) : [];
-  } catch {
-    return [];
-  }
-}
-
-async function migrateLegacyLotsIfNeeded() {
-  if (migrationPromise) return migrationPromise;
-  const legacy = readLegacyLots();
-  if (!legacy.length) return false;
-  migrationPromise = (async () => {
-    const migrated = await runTransaction(db, async transaction => {
-      const snap = await transaction.get(lotsDocRef);
-      if (snap.exists()) return false;
-      const clean = JSON.parse(JSON.stringify(legacy));
-      transaction.set(lotsDocRef, { lots: clean, updatedAt: new Date().toISOString(), migratedFromLocal: true });
-      return true;
-    });
-    if (migrated) {
-      toast('Đã tự động chuyển ' + number(legacy.length) + ' lô dữ liệu cũ từ trình duyệt lên Firestore.');
-    }
-    return migrated;
-  })();
-  try {
-    return await migrationPromise;
-  } finally {
-    migrationPromise = null;
-  }
-}
+class DataChangeError extends Error {}
 
 async function readLots() {
-  const snap = await getDoc(lotsDocRef);
-  if (snap.exists()) return lotsFromSnapshot(snap);
-  await migrateLegacyLotsIfNeeded();
-  return lotsFromSnapshot(await getDoc(lotsDocRef));
-}
-
-async function readCurrentLots() {
-  let snapshot;
+  const version = sessionVersion;
+  if (!state.user) throw new DataChangeError('Phiên đăng nhập đã kết thúc. Hãy đăng nhập lại.');
+  const lots = await loadLots(state.user);
+  if (version !== sessionVersion) throw new DataChangeError('Phiên đăng nhập đã thay đổi. Hãy thử lại.');
   try {
-    snapshot = await getDocFromServer(lotsDocRef);
-  } catch (error) {
-    if (error.code === 'permission-denied') {
-      throw new DataChangeError('Firestore từ chối đọc dữ liệu. Hãy kiểm tra quyền và Firestore Rules.');
-    }
-    throw new DataChangeError('Không tải được dữ liệu lô mới nhất từ Firestore. Hãy kiểm tra kết nối rồi thử lại.');
-  }
-  try {
-    return lotsFromSnapshot(snapshot);
+    return normalizeLots(lots);
   } catch {
     throw new DataChangeError('Dữ liệu lô trên Firestore có định dạng không hợp lệ. Hãy báo quản trị viên kiểm tra.');
   }
@@ -1026,148 +1070,22 @@ async function readCurrentLots() {
 async function reloadLots() {
   const version = sessionVersion;
   try {
-    const lots = await readLots();
-    if (sessionVersion !== version) return;
-    state.lots = lots;
+    state.lots = await readLots();
     state.warning = '';
   } catch (error) {
-    if (sessionVersion !== version) return;
-    console.error(error);
-    state.warning = 'Không đọc được dữ liệu từ Firebase Firestore. Hãy kiểm tra kết nối mạng hoặc Firestore Rules.';
+    if (version === sessionVersion) state.warning = changeError(error);
   }
 }
 
-class DataChangeError extends Error {}
-
 async function changeData(makeChanges) {
-  const role = state.role;
   const version = sessionVersion;
-  const updated = await runTransaction(db, async transaction => {
-    const snap = await transaction.get(lotsDocRef);
-    if (!role || sessionVersion !== version) throw new DataChangeError('Phiên đăng nhập đã thay đổi. Hãy mở lại thao tác.');
-    const current = lotsFromSnapshot(snap);
-    const next = JSON.parse(JSON.stringify(makeChanges(current)));
-    const payload = { lots: next, updatedAt: new Date().toISOString() };
-    if (new Blob([JSON.stringify(payload)]).size > 950000) {
-      throw new DataChangeError('Dữ liệu vượt gần giới hạn 1 MB của Firestore. Hãy sao lưu Excel và xóa bớt lô cũ.');
-    }
-    transaction.set(lotsDocRef, payload);
-    return next;
-  });
-  if (sessionVersion === version) {
-    state.lots = updated;
-    state.warning = '';
-  }
+  const user = state.user;
+  const current = await readLots();
+  await saveLots(user, current, makeChanges([...current]), () => version === sessionVersion);
 }
 
 function changeError(error) {
-  return error instanceof DataChangeError ? error.message : 'Không lưu được dữ liệu lên Firebase Firestore. Vui lòng thử lại.';
-}
-
-async function hashPassword(password) {
-  const bytes = new TextEncoder().encode(String(password));
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-function normalizeUsername(value) {
-  return text(value).toLowerCase().replace(/\s+/g, '');
-}
-
-function normalizeUsers(saved) {
-  if (!Array.isArray(saved)) return [];
-  const seen = new Set();
-  return saved.flatMap(item => {
-    const username = normalizeUsername(item?.username);
-    const role = text(item?.role).toUpperCase();
-    const passwordHash = text(item?.passwordHash);
-    if (!username || !role || !passwordHash || seen.has(username)) return [];
-    seen.add(username);
-    return [{
-      username,
-      displayName: text(item?.displayName) || username,
-      role,
-      passwordHash,
-      active: item?.active !== false,
-      createdAt: text(item?.createdAt)
-    }];
-  });
-}
-
-function usersFromSnapshot(snap) {
-  if (!snap.exists()) return [];
-  return normalizeUsers(snap.data()?.users ?? []);
-}
-
-async function ensureDefaultAdmin() {
-  if (defaultAdminPromise) return defaultAdminPromise;
-  defaultAdminPromise = (async () => {
-    const defaultHash = await hashPassword('admin123');
-    await runTransaction(db, async transaction => {
-      const snap = await transaction.get(usersDocRef);
-      if (snap.exists()) return;
-      transaction.set(usersDocRef, {
-        users: [{
-          username: 'admin',
-          displayName: 'Quản trị viên',
-          role: 'ADMIN',
-          passwordHash: defaultHash,
-          active: true,
-          createdAt: new Date().toISOString()
-        }],
-        updatedAt: new Date().toISOString()
-      });
-    });
-  })();
-  try {
-    await defaultAdminPromise;
-  } finally {
-    defaultAdminPromise = null;
-  }
-}
-
-async function readUsers() {
-  let snap = await getDocFromServer(usersDocRef);
-  if (!snap.exists()) {
-    await ensureDefaultAdmin();
-    snap = await getDocFromServer(usersDocRef);
-  }
-  return usersFromSnapshot(snap);
-}
-
-async function changeUsers(makeChanges) {
-  const version = sessionVersion;
-  const user = state.user;
-  const updated = await runTransaction(db, async transaction => {
-    const snap = await transaction.get(usersDocRef);
-    const current = usersFromSnapshot(snap);
-    const account = current.find(item => item.username === user?.username);
-    if (sessionVersion !== version || !account?.active || account.role !== user.role || account.passwordHash !== user.passwordHash) {
-      throw new DataChangeError('Tài khoản hoặc quyền đã thay đổi. Hãy đăng nhập lại.');
-    }
-    const next = normalizeUsers(makeChanges(current));
-    if (!next.some(user => user.role === 'ADMIN' && user.active)) {
-      throw new DataChangeError('Hệ thống phải còn ít nhất 1 Quản trị viên đang hoạt động.');
-    }
-    transaction.set(usersDocRef, { users: next, updatedAt: new Date().toISOString() });
-    return next;
-  });
-  state.users = updated;
-  updateLoginHint();
-  if (state.view === 'users') renderUsers();
-}
-
-async function updateLoginHint() {
-  const hint = $('loginHint');
-  if (!hint) return;
-  if (!state.users.length) {
-    hint.hidden = true;
-    return;
-  }
-  const defaultHash = await hashPassword('admin123');
-  const isInitial = state.users.length === 1 && state.users[0].username === 'admin' && state.users[0].passwordHash === defaultHash;
-  hint.textContent = isInitial ? 'Lần đầu đăng nhập: tài khoản admin · mật khẩu admin123 (hãy đổi mật khẩu sau khi vào).' : '';
-  hint.hidden = !isInitial;
+  return error instanceof DataChangeError ? error.message : firestoreMessage(error);
 }
 
 function showMessage(id, message) {
@@ -1197,27 +1115,11 @@ function updateSelectors() {
   facilitySelect.replaceChildren(new Option('Tất cả cơ sở', 'ALL'), ...codes.map(code => new Option(code, code)));
   if (codes.includes(selectedFacility)) facilitySelect.value = selectedFacility;
 
-  const roleSelect = $('newUserRole');
-  if (roleSelect) {
-    const previous = roleSelect.value;
-    const options = [
-      ...rolesWithAllFacilities.map(role => new Option(roleName(role), role)),
-      ...codes.map(code => new Option(roleName(code), code)),
-      new Option('+ Nhập mã cơ sở khác...', 'CUSTOM')
-    ];
-    roleSelect.replaceChildren(...options);
-    if ([...rolesWithAllFacilities, ...codes, 'CUSTOM'].includes(previous)) roleSelect.value = previous;
-    $('newCustomFacilityGroup').hidden = roleSelect.value !== 'CUSTOM';
-  }
 }
 
-async function openRole(role) {
-  const version = ++sessionVersion;
-  state.role = null;
-  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
-  await reloadLots();
-  if (sessionVersion !== version || !role || !state.user) return;
+function openRole(role) {
   updateSelectors();
+  if (!role) return;
   state.role = role;
   state.view = 'lots';
   state.status = role === 'RECEIVER' ? 'WAITING' : 'ALL';
@@ -1244,47 +1146,70 @@ async function openRole(role) {
   $('listTitle').focus({ preventScroll: true });
 }
 
-function logout(message = '') {
+function clearSession(message = '') {
   sessionVersion++;
-  try { localStorage.removeItem(sessionKey); } catch {}
+  stopLots();
+  stopLots = () => {};
   state.user = null;
   state.role = null;
-  state.view = 'lots';
-  state.selected.clear();
+  state.lots = [];
+  state.warning = '';
   state.detail = null;
   state.importPreview = null;
-  state.passwordTarget = null;
+  state.selected.clear();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   $('appView').hidden = true;
   $('loginView').hidden = false;
   $('loginPassword').value = '';
   showMessage('loginMessage', message);
-  $('loginUsername').focus();
 }
 
-async function openSession(user) {
-  state.user = user;
-  try {
-    localStorage.setItem(sessionKey, JSON.stringify({ username: user.username, passwordHash: user.passwordHash }));
-  } catch {}
-  showMessage('loginMessage', '');
-  await openRole(user.role);
-}
-
-async function restoreSession() {
-  let saved = null;
-  try {
-    const raw = localStorage.getItem(sessionKey);
-    if (raw) saved = JSON.parse(raw);
-  } catch {}
-  if (!saved?.username || !saved?.passwordHash) return;
-  const found = state.users.find(u => u.username === saved.username && u.passwordHash === saved.passwordHash && u.active);
-  if (found) await openSession(found);
-  else try { localStorage.removeItem(sessionKey); } catch {}
+function startSession(authUser) {
+  stopProfile();
+  stopProfile = () => {};
+  clearSession();
+  if (!authUser) return;
+  const uid = authUser.uid;
+  stopProfile = observeProfile(uid, profile => {
+    if (currentAuthUser()?.uid !== uid) return;
+    if (!profile) {
+      clearSession('Tài khoản chưa được cấp quyền HEV hoặc đã bị khóa.');
+      return;
+    }
+    const role = profile.role === 'FACILITY' ? profile.facility : profile.role;
+    if (state.user?.uid === uid && state.role === role && state.user.displayName === profile.displayName) return;
+    clearSession();
+    state.user = { uid, username: authUser.email, displayName: profile.displayName, role };
+    openRole(role);
+    const version = sessionVersion;
+    stopLots = observeLots(state.user, items => {
+      if (version !== sessionVersion) return;
+      try {
+        state.lots = normalizeLots(items);
+        state.warning = '';
+        if (state.selected.size) {
+          const selectable = new Set(state.lots.filter(canSelect).map(item => String(item.id)));
+          for (const id of state.selected) if (!selectable.has(id)) state.selected.delete(id);
+        }
+        updateSelectors();
+      } catch {
+        state.warning = 'Dữ liệu lô trên Firestore có định dạng không hợp lệ.';
+      }
+      render();
+    }, error => {
+      if (version !== sessionVersion) return;
+      state.lots = [];
+      state.selected.clear();
+      state.warning = firestoreMessage(error);
+      render();
+    });
+  }, error => {
+    if (currentAuthUser()?.uid === uid) clearSession(firestoreMessage(error));
+  });
 }
 
 function changeView(view) {
-  if ((view === 'summary' || view === 'users') && state.role !== 'ADMIN') return;
+  if (view === 'summary' && state.role !== 'ADMIN') return;
   state.view = view;
   $('appView').dataset.view = view;
   $('displayOptions').hidden = view !== 'lots';
@@ -1292,7 +1217,6 @@ function changeView(view) {
   state.selected.clear();
   $('lotsView').hidden = view !== 'lots';
   $('summaryView').hidden = view !== 'summary';
-  $('usersView').hidden = view !== 'users';
   for (const button of document.querySelectorAll('button[data-view]')) {
     if (button.dataset.view === view) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
@@ -1308,7 +1232,6 @@ function render() {
   $('todayLabel').textContent = dateLabel.format(now);
   showMessage('storageNotice', state.warning);
   if (state.view === 'summary') renderSummary(now);
-  else if (state.view === 'users') renderUsers();
   else renderLots(now);
 }
 
@@ -1775,7 +1698,7 @@ async function applyBulk() {
   }
 }
 
-function lotsVersion(items) {
+function archiveVersion(items) {
   const sorted = [...items].sort((a, b) => {
     const first = String(a.id);
     const second = String(b.id);
@@ -1790,20 +1713,20 @@ function lotsVersion(items) {
 async function clearAllLots() {
   if (state.role !== 'ADMIN' || state.archiveBusy || state.warning || !state.lots.length) return;
   state.archiveBusy = true;
-  const version = sessionVersion;
+  const admin = state.user;
   showMessage('archiveMessage', '');
   renderArchive();
   try {
-    const items = await readCurrentLots();
-    if (state.role !== 'ADMIN' || sessionVersion !== version) return;
+    const items = await readLots();
+    if (state.role !== 'ADMIN' || state.user !== admin) return;
     if (!items.length) throw new DataChangeError('Firestore hiện không có lô nào để xóa.');
-    const baseline = lotsVersion(items);
+    const baseline = archiveVersion(items);
     if (!window.confirm('Xóa vĩnh viễn toàn bộ ' + number(items.length) + ' lô cùng lịch sử trên cơ sở dữ liệu?')) return;
     await changeData(current => {
-      if (state.role !== 'ADMIN' || sessionVersion !== version) {
+      if (state.role !== 'ADMIN' || state.user !== admin) {
         throw new DataChangeError('Phiên quản trị đã thay đổi. Hãy mở lại thao tác.');
       }
-      if (lotsVersion(current) !== baseline) {
+      if (archiveVersion(current) !== baseline) {
         throw new DataChangeError('Các lô đã thay đổi sau khi tải từ Firestore. Hãy bấm xóa lại để xem số lô mới.');
       }
       return [];
@@ -1940,9 +1863,9 @@ function makeImportPreview(rows, current) {
     const key = lotKey(plan);
     const previous = existing.get(key);
     let problem = '';
-    if (!plan.facility || plan.facility === 'ALL' || rolesWithAllFacilities.includes(plan.facility)) problem = 'cần mã cơ sở hợp lệ.';
-    else if (!plan.code || !plan.lot) problem = 'thiếu mã sản phẩm hoặc số lô.';
-    else if (plan.qty === null || plan.qty < 1) problem = 'số lượng phải là số nguyên lớn hơn 0.';
+    if (!/^[A-Z0-9][A-Z0-9 _-]{0,31}$/.test(plan.facility) || plan.facility === 'ALL' || rolesWithAllFacilities.includes(plan.facility)) problem = 'cần mã cơ sở hợp lệ.';
+    else if (!plan.code || !plan.lot || plan.code.length > 120 || plan.lot.length > 100) problem = 'mã hàng hoặc số lô trống hoặc quá dài.';
+    else if (plan.qty === null || plan.qty < 1 || plan.qty > 1000000000) problem = 'số lượng phải là số nguyên lớn hơn 0.';
     else if (!plan.date) problem = 'ngày hạn không hợp lệ.';
     else if (plan.deliveryDate === '') problem = 'ngày giao không hợp lệ.';
     else if (seen.get(key) > 1) problem = 'trùng cơ sở và số lô trong tệp.';
@@ -1971,12 +1894,15 @@ function makeImportPreview(rows, current) {
   return importTotals;
 }
 
-function readBackupLots(sheet, lib) {
+function backupImportPreview(sheet, lib, current) {
   try {
     const rows = lib.utils.sheet_to_json(sheet, { header: 1 });
     if (rows[0]?.[0] !== backupHeader || rows.length < 2 ||
         rows.slice(1).some(row => typeof row[0] !== 'string')) throw new Error();
-    return normalizeLots(JSON.parse(rows.slice(1).map(row => row[0]).join('')));
+    const items = normalizeLots(JSON.parse(rows.slice(1).map(row => row[0]).join('')));
+    const existingIds = new Set(current.map(item => String(item.id)));
+    const existingKeys = new Set(current.map(lotKey));
+    return items.filter(item => !existingIds.has(String(item.id)) && !existingKeys.has(lotKey(item)));
   } catch {
     throw new DataChangeError('Tệp sao lưu HEV bị thiếu dữ liệu hoặc có định dạng không hợp lệ.');
   }
@@ -2003,7 +1929,6 @@ async function previewImport() {
   const upload = $('excelUpload');
   const file = upload.files[0];
   const request = ++importRequest;
-  const version = sessionVersion;
   resetImport();
   if (!file || state.role !== 'ADMIN') return;
   if (file.size > 5 * 1024 * 1024) {
@@ -2018,18 +1943,15 @@ async function previewImport() {
     if (request !== importRequest || !importDialog.open) return;
     const workbook = lib.read(bytes, { type: 'array', raw: true });
     const backup = workbook.Sheets[backupSheet];
-    const rows = backup ? readBackupLots(backup, lib) : workbookRows(workbook, lib);
-    if (!backup && !rows.length) throw new DataChangeError('Trang tính có tiêu đề nhưng chưa có dòng dữ liệu.');
+    const rows = backup ? null : workbookRows(workbook, lib);
+    if (rows && !rows.length) throw new DataChangeError('Trang tính có tiêu đề nhưng chưa có dòng dữ liệu.');
     readingFile = false;
     showMessage('importCounts', 'Đang đối chiếu với Firestore…');
-    const current = await readCurrentLots();
-    if (request !== importRequest || !importDialog.open || sessionVersion !== version) return;
-    const baseline = lotsVersion(current);
+    const current = await readLots();
+    if (request !== importRequest || !importDialog.open) return;
     if (backup) {
-      const existingIds = new Set(current.map(item => String(item.id)));
-      const existingKeys = new Set(current.map(lotKey));
-      const restored = rows.filter(item => !existingIds.has(String(item.id)) && !existingKeys.has(lotKey(item)));
-      state.importPreview = { restored, added: restored.length, baseline, version };
+      const restored = backupImportPreview(backup, lib, current);
+      state.importPreview = { restored, added: restored.length, baseline: JSON.stringify(current) };
       showMessage('importCounts', restored.length
         ? number(restored.length) + ' lô có thể khôi phục. Các lô trùng dữ liệu đang lưu sẽ được giữ nguyên.'
         : 'Không có lô mới để khôi phục từ tệp sao lưu.');
@@ -2038,7 +1960,7 @@ async function previewImport() {
       return;
     }
     const preview = makeImportPreview(rows, current);
-    state.importPreview = { ...preview, baseline, version };
+    state.importPreview = { ...preview, baseline: JSON.stringify(current) };
     showMessage('importCounts', number(preview.added) + ' mới · ' + number(preview.updated) + ' cập nhật · ' +
       number(preview.unchanged) + ' không đổi · ' + number(preview.issues.length) + ' dòng bỏ qua');
     const issues = preview.issues.slice(0, 60);
@@ -2051,22 +1973,21 @@ async function previewImport() {
     $('importIssues').hidden = !issues.length;
     $('applyImport').disabled = !preview.changes.size;
   } catch (error) {
-    if (request !== importRequest || !importDialog.open || sessionVersion !== version) return;
+    if (request !== importRequest || !importDialog.open) return;
     upload.value = '';
     resetImport();
     showMessage('importMessage', error instanceof DataChangeError ? error.message :
-      readingFile ? 'Không đọc được tệp. Hãy mở tệp trong Excel và lưu lại thành .xlsx.' : 'Không tạo được bản xem trước. Hãy chọn lại tệp.');
+      readingFile ? 'Không đọc được tệp. Hãy lưu lại thành .xlsx rồi chọn lại.' : firestoreMessage(error));
   }
 }
 
 async function applyImport() {
   const preview = state.importPreview;
-  if (state.role !== 'ADMIN' || preview?.version !== sessionVersion ||
-      !(preview.changes?.size || preview.restored?.length) || $('applyImport').disabled) return;
+  if (state.role !== 'ADMIN' || !(preview?.changes?.size || preview?.restored?.length) || $('applyImport').disabled) return;
   $('applyImport').disabled = true;
   try {
     await changeData(current => {
-      if (lotsVersion(current) !== preview.baseline) {
+      if (JSON.stringify(current) !== preview.baseline) {
         throw new DataChangeError('Dữ liệu đã thay đổi. Chọn lại tệp để xem bản xem trước mới.');
       }
       if (preview.restored) return [...current, ...preview.restored];
@@ -2199,27 +2120,27 @@ async function processArchive(event, deleting) {
   if (!range || range[0] > range[1]) return;
   const status = $('archiveStatus').value;
   const matches = items => archiveMatches(items, range, status);
-  const version = sessionVersion;
+  const admin = state.user;
   showMessage('archiveMessage', '');
   state.archiveBusy = true;
   renderArchive();
   try {
-    const items = matches(await readCurrentLots());
-    if (state.role !== 'ADMIN' || sessionVersion !== version) return;
+    const items = matches(await readLots());
+    if (state.role !== 'ADMIN' || state.user !== admin) return;
     if (!items.length) throw new DataChangeError('Không có lô nào để xử lý trong khoảng ngày này.');
     const count = number(items.length) + ' lô';
     if (deleting) {
-      const baseline = lotsVersion(items);
+      const baseline = archiveVersion(items);
       const active = items.filter(item => lotStatus(item) !== 'DONE').length;
       const note = active ? ' Trong đó có ' + number(active) + ' lô chưa hoàn tất.' : '';
       if (!window.confirm('Xóa vĩnh viễn ' + count + ' và lịch sử kho nhận, hạn trả từ ' +
           formatDate(range[0]) + ' đến ' + formatDate(range[1]) + '?' + note)) return;
       const ids = new Set(items.map(item => String(item.id)));
       await changeData(current => {
-        if (state.role !== 'ADMIN' || sessionVersion !== version) {
+        if (state.role !== 'ADMIN' || state.user !== admin) {
           throw new DataChangeError('Phiên quản trị đã thay đổi. Hãy mở lại thao tác.');
         }
-        if (lotsVersion(matches(current)) !== baseline) {
+        if (archiveVersion(matches(current)) !== baseline) {
           throw new DataChangeError('Các lô trong khoảng ngày đã thay đổi sau khi tải. Hãy bấm xóa lại để xem số lô mới.');
         }
         return current.filter(item => !ids.has(String(item.id)));
@@ -2228,7 +2149,7 @@ async function processArchive(event, deleting) {
       toast('Đã xóa ' + count + ' trong khoảng ngày đã chọn.');
     } else {
       const lib = await spreadsheetLibrary();
-      if (state.role !== 'ADMIN' || sessionVersion !== version) return;
+      if (state.role !== 'ADMIN') return;
       writeBackup(lib, items, range);
       toast('Đã tạo tệp sao lưu Excel cho ' + count + '.');
     }
@@ -2242,178 +2163,36 @@ async function processArchive(event, deleting) {
   }
 }
 
-function renderUsers() {
-  if (state.role !== 'ADMIN') return;
-  const users = state.users;
-  $('userCount').textContent = number(users.length) + ' tài khoản';
-  const rows = users.map(user => {
-    const tr = document.createElement('tr');
-    const isSelf = state.user?.username === user.username;
-    const cells = [user.username, user.displayName, roleName(user.role)];
-    for (const value of cells) {
-      const td = document.createElement('td');
-      td.textContent = value;
-      tr.append(td);
-    }
-    const statusTd = document.createElement('td');
-    const statusPill = document.createElement('span');
-    statusPill.className = 'user-status';
-    statusPill.dataset.active = String(user.active);
-    statusPill.textContent = user.active ? 'Hoạt động' : 'Đã khóa';
-    statusTd.append(statusPill);
-    tr.append(statusTd);
-
-    const actionTd = document.createElement('td');
-    actionTd.className = 'numeric';
-    const wrap = document.createElement('div');
-    wrap.className = 'user-actions';
-
-    const resetBtn = document.createElement('button');
-    resetBtn.type = 'button';
-    resetBtn.className = 'button';
-    resetBtn.dataset.userAction = 'password';
-    resetBtn.dataset.username = user.username;
-    resetBtn.textContent = 'Đổi mật khẩu';
-    wrap.append(resetBtn);
-
-    const toggleBtn = document.createElement('button');
-    toggleBtn.type = 'button';
-    toggleBtn.className = 'button';
-    toggleBtn.dataset.userAction = 'toggle';
-    toggleBtn.dataset.username = user.username;
-    toggleBtn.disabled = isSelf;
-    toggleBtn.textContent = user.active ? 'Khóa' : 'Mở khóa';
-    wrap.append(toggleBtn);
-
-    const deleteBtn = document.createElement('button');
-    deleteBtn.type = 'button';
-    deleteBtn.className = 'button button-danger';
-    deleteBtn.dataset.userAction = 'delete';
-    deleteBtn.dataset.username = user.username;
-    deleteBtn.disabled = isSelf;
-    deleteBtn.textContent = 'Xóa';
-    wrap.append(deleteBtn);
-
-    actionTd.append(wrap);
-    tr.append(actionTd);
-    return tr;
-  });
-  $('usersBody').replaceChildren(...rows);
-}
-
-function openPasswordModal(targetUsername = state.user?.username) {
-  if (!state.user || !targetUsername) return;
-  const target = state.users.find(u => u.username === targetUsername);
-  if (!target) return;
-  const selfChange = target.username === state.user.username;
-  state.passwordTarget = { username: target.username, selfChange };
-  $('passwordDialogTitle').textContent = selfChange ? 'Đổi mật khẩu' : 'Đặt lại mật khẩu';
-  $('passwordDialogMeta').textContent = 'Tài khoản: ' + target.username + ' · ' + target.displayName;
-  $('currentPasswordGroup').hidden = !selfChange;
+function openPasswordModal() {
+  if (!state.user) return;
+  $('passwordDialogMeta').textContent = 'Tài khoản: ' + state.user.username;
   $('currentPasswordInput').value = '';
   $('newPasswordInput').value = '';
   $('confirmPasswordInput').value = '';
   showMessage('passwordMessage', '');
   passwordDialog.showModal();
-  (selfChange ? $('currentPasswordInput') : $('newPasswordInput')).focus();
+  $('currentPasswordInput').focus();
 }
 
 async function savePassword(event) {
   event.preventDefault();
-  const target = state.passwordTarget;
-  if (!target || !state.user || $('savePasswordButton').disabled) return;
-  const version = sessionVersion;
-  const currentPass = $('currentPasswordInput').value;
-  const nextPass = $('newPasswordInput').value;
-  const confirmPass = $('confirmPasswordInput').value;
-  showMessage('passwordMessage', '');
-  if (nextPass.length < 4) {
-    showMessage('passwordMessage', 'Mật khẩu mới phải có ít nhất 4 ký tự.');
-    $('newPasswordInput').focus();
+  if (!state.user || state.passwordBusy) return;
+  const next = $('newPasswordInput').value;
+  if (next.length < 12 || next !== $('confirmPasswordInput').value) {
+    showMessage('passwordMessage', 'Dùng mật khẩu từ 12 ký tự và nhập lại đúng mật khẩu mới.');
     return;
   }
-  if (nextPass !== confirmPass) {
-    showMessage('passwordMessage', 'Mật khẩu nhập lại chưa khớp.');
-    $('confirmPasswordInput').focus();
-    return;
-  }
+  state.passwordBusy = true;
   $('savePasswordButton').disabled = true;
   try {
-    const currentHash = target.selfChange ? await hashPassword(currentPass) : '';
-    const nextHash = await hashPassword(nextPass);
-    if (sessionVersion !== version) return;
-    await changeUsers(current => {
-      const index = current.findIndex(u => u.username === target.username);
-      if (index < 0) throw new DataChangeError('Tài khoản không còn tồn tại.');
-      if (target.selfChange && current[index].passwordHash !== currentHash) {
-        throw new DataChangeError('Mật khẩu hiện tại không đúng.');
-      }
-      const next = [...current];
-      next[index] = { ...next[index], passwordHash: nextHash };
-      return next;
-    });
-    if (sessionVersion !== version) return;
-    if (target.selfChange) {
-      logout('Đã đổi mật khẩu. Hãy đăng nhập lại bằng mật khẩu mới.');
-      return;
-    }
+    await changePassword($('currentPasswordInput').value, next);
     passwordDialog.close();
-    toast('Đã cập nhật mật khẩu cho tài khoản ' + target.username + '.');
+    toast('Đã đổi mật khẩu.');
   } catch (error) {
-    showMessage('passwordMessage', changeError(error));
+    showMessage('passwordMessage', firestoreMessage(error));
   } finally {
+    state.passwordBusy = false;
     $('savePasswordButton').disabled = false;
-  }
-}
-
-async function createUser(event) {
-  event.preventDefault();
-  if (state.role !== 'ADMIN' || $('createUserButton').disabled) return;
-  const username = normalizeUsername($('newUsername').value);
-  const displayName = text($('newDisplayName').value);
-  const password = $('newPassword').value;
-  const selectedRole = $('newUserRole').value;
-  const role = selectedRole === 'CUSTOM' ? text($('newCustomFacility').value).toUpperCase() : selectedRole;
-  showMessage('createUserMessage', '');
-
-  if (!/^[a-z0-9._-]{2,32}$/.test(username)) {
-    showMessage('createUserMessage', 'Tên đăng nhập chỉ gồm chữ không dấu, số, dấu chấm/gạch dưới/gạch ngang (2–32 ký tự).');
-    $('newUsername').focus();
-    return;
-  }
-  if (!displayName) {
-    showMessage('createUserMessage', 'Nhập tên hiển thị.');
-    $('newDisplayName').focus();
-    return;
-  }
-  if (password.length < 4) {
-    showMessage('createUserMessage', 'Mật khẩu phải có ít nhất 4 ký tự.');
-    $('newPassword').focus();
-    return;
-  }
-  if (!role || role === 'ALL' || role === 'CUSTOM') {
-    showMessage('createUserMessage', 'Chọn hoặc nhập mã cơ sở hợp lệ.');
-    return;
-  }
-
-  $('createUserButton').disabled = true;
-  try {
-    const passwordHash = await hashPassword(password);
-    await changeUsers(current => {
-      if (current.some(u => u.username === username)) {
-        throw new DataChangeError('Tên đăng nhập "' + username + '" đã tồn tại.');
-      }
-      return [...current, {
-        username, displayName, role, passwordHash, active: true, createdAt: new Date().toISOString()
-      }];
-    });
-    $('createUserForm').reset();
-    updateSelectors();
-    toast('Đã tạo tài khoản ' + username + ' (' + roleName(role) + ').');
-  } catch (error) {
-    showMessage('createUserMessage', changeError(error));
-  } finally {
-    $('createUserButton').disabled = false;
   }
 }
 
@@ -2421,69 +2200,27 @@ $('loginForm').addEventListener('submit', async event => {
   event.preventDefault();
   const button = $('loginButton');
   if (button.disabled) return;
-  const username = normalizeUsername($('loginUsername').value);
-  const password = $('loginPassword').value;
-  showMessage('loginMessage', '');
   button.disabled = true;
+  showMessage('loginMessage', '');
   try {
-    state.users = await readUsers();
-    updateLoginHint();
-    const passwordHash = await hashPassword(password);
-    const matched = state.users.find(u => u.username === username && u.passwordHash === passwordHash);
-    if (!matched) {
-      showMessage('loginMessage', 'Sai tên đăng nhập hoặc mật khẩu.');
-      $('loginPassword').focus();
-      return;
-    }
-    if (!matched.active) {
-      showMessage('loginMessage', 'Tài khoản này đã bị khóa. Liên hệ Quản trị viên để mở lại.');
-      return;
-    }
-    await openSession(matched);
+    await login(text($('loginUsername').value), $('loginPassword').value);
   } catch (error) {
-    console.error(error);
-    showMessage('loginMessage', 'Không kết nối được Firebase Firestore để kiểm tra tài khoản.');
+    showMessage('loginMessage', firestoreMessage(error));
   } finally {
+    $('loginPassword').value = '';
     button.disabled = false;
   }
 });
-$('logoutButton').addEventListener('click', () => logout());
-$('openPasswordDialog').addEventListener('click', () => openPasswordModal());
+$('logoutButton').addEventListener('click', async () => {
+  try {
+    await signOut();
+  } catch (error) {
+    toast(firestoreMessage(error));
+  }
+});
+$('openPasswordDialog').addEventListener('click', openPasswordModal);
 $('passwordForm').addEventListener('submit', savePassword);
-passwordDialog.addEventListener('close', () => { if (!passwordDialog.open) state.passwordTarget = null; });
-$('newUserRole').addEventListener('change', () => {
-  $('newCustomFacilityGroup').hidden = $('newUserRole').value !== 'CUSTOM';
-  if ($('newUserRole').value === 'CUSTOM') $('newCustomFacility').focus();
-});
-$('createUserForm').addEventListener('submit', createUser);
-$('usersBody').addEventListener('click', async event => {
-  const button = event.target.closest('button[data-user-action]');
-  if (!button || state.role !== 'ADMIN') return;
-  const { userAction, username } = button.dataset;
-  if (userAction === 'password') {
-    openPasswordModal(username);
-    return;
-  }
-  if (userAction === 'toggle') {
-    const target = state.users.find(u => u.username === username);
-    if (!target) return;
-    try {
-      await changeUsers(current => current.map(u => u.username === username ? { ...u, active: !u.active } : u));
-      toast((target.active ? 'Đã khóa tài khoản ' : 'Đã mở khóa tài khoản ') + username + '.');
-    } catch (error) {
-      toast(changeError(error));
-    }
-  }
-  if (userAction === 'delete') {
-    if (!window.confirm('Xóa tài khoản "' + username + '"?')) return;
-    try {
-      await changeUsers(current => current.filter(u => u.username !== username));
-      toast('Đã xóa tài khoản ' + username + '.');
-    } catch (error) {
-      toast(changeError(error));
-    }
-  }
-});
+
 for (const button of document.querySelectorAll('button[data-view]')) {
   button.addEventListener('click', () => {
     if (button.dataset.view !== state.view) changeView(button.dataset.view);
@@ -2591,71 +2328,17 @@ $('archiveForm').addEventListener('input', () => {
 });
 $('archiveForm').addEventListener('submit', event => processArchive(event, false));
 $('deleteRange').addEventListener('click', event => processArchive(event, true));
-onSnapshot(lotsDocRef, { includeMetadataChanges: true }, snap => {
-  try {
-    const nextLots = lotsFromSnapshot(snap);
-    if (!snap.exists() && !snap.metadata.fromCache && readLegacyLots().length) {
-      migrateLegacyLotsIfNeeded().catch(console.error);
-    }
-    state.lots = nextLots;
-    state.warning = '';
-    if (state.selected.size) {
-      const selectableIds = new Set(nextLots.filter(item => allowedToSee(item) && canSelect(item)).map(item => String(item.id)));
-      for (const id of [...state.selected]) {
-        if (!selectableIds.has(id)) state.selected.delete(id);
-      }
-    }
-    updateSelectors();
-    if (state.role) render();
-  } catch (error) {
-    console.error(error);
-    state.warning = 'Dữ liệu trên Firebase Firestore có định dạng không hợp lệ.';
-    if (state.role) render();
-  }
-}, error => {
-  console.error(error);
-  state.warning = 'Không kết nối được Firebase Firestore. Hãy kiểm tra mạng hoặc Firestore Rules.';
-  if (state.role) render();
-});
-onSnapshot(usersDocRef, { includeMetadataChanges: true }, snap => {
-  try {
-    if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
-    const nextUsers = usersFromSnapshot(snap);
-    if (!snap.exists()) {
-      ensureDefaultAdmin().catch(console.error);
-      return;
-    }
-    state.users = nextUsers;
-    updateLoginHint();
-    if (state.user) {
-      const current = nextUsers.find(u => u.username === state.user.username);
-      if (!current || !current.active || current.passwordHash !== state.user.passwordHash) {
-        logout(!current ? 'Tài khoản của bạn đã bị xóa.' : !current.active ? 'Tài khoản của bạn đã bị khóa.' : 'Mật khẩu tài khoản đã thay đổi. Vui lòng đăng nhập lại.');
-        return;
-      }
-      state.user = current;
-      if (current.role !== state.role) {
-        openRole(current.role);
-        return;
-      }
-      if (state.view === 'users') renderUsers();
-    }
-  } catch (error) {
-    console.error(error);
-  }
-});
 window.setInterval(() => {
   if (state.role && calendarDate(new Date()) !== state.today) render();
 }, 60000);
 
-updateSelectors();
-Promise.all([reloadLots(), readUsers().then(users => { state.users = users; })])
-  .then(async () => {
-    updateSelectors();
-    await updateLoginHint();
-    await restoreSession();
-  })
-  .catch(console.error);
+if (configured) {
+  $('loginButton').disabled = false;
+  observeAuth(startSession);
+} else {
+  showMessage('loginMessage', 'Hãy cấu hình Firebase Web App trong tệp firebase-config.js.');
+}
+
 </script>
 </body>
 </html>
