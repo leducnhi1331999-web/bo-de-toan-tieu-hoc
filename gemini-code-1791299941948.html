@@ -369,7 +369,7 @@
     <p class="muted">Chọn vai trò để mở danh sách lô hàng.</p>
     <div class="field"><label for="roleSelect">Vai trò làm việc</label><select id="roleSelect" class="control"></select></div>
     <button class="button button-primary" type="submit">Mở bảng điều hành</button>
-    <p class="help">Dữ liệu được lưu trong trình duyệt này.</p>
+    <p class="help">Dữ liệu được lưu và đồng bộ trực tuyến qua Firebase Firestore.</p>
   </form>
 </div>
 
@@ -383,7 +383,7 @@
       <button class="nav-button" type="button" data-view="lots" aria-current="page">Danh sách lô</button>
       <button class="nav-button" type="button" data-view="summary" data-admin hidden>Báo cáo và Excel</button>
     </nav>
-    <div class="sidebar-foot"><strong>Lưu trên thiết bị</strong>Dữ liệu thuộc trình duyệt đang sử dụng.</div>
+    <div class="sidebar-foot"><strong>Lưu trên đám mây</strong>Dữ liệu đồng bộ qua Firebase Firestore.</div>
   </aside>
 
   <div class="workspace">
@@ -715,14 +715,30 @@
 </dialog>
 <div id="toast" class="toast" role="status" hidden></div>
 
-<script>
-'use strict';
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+import { getFirestore, doc, getDoc, runTransaction, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBL8VZJoRgBl0fZNE38o6WQmsGxz8XXkgI",
+  authDomain: "hev-san-luong.firebaseapp.com",
+  projectId: "hev-san-luong",
+  storageBucket: "hev-san-luong.firebasestorage.app",
+  messagingSenderId: "924558772743",
+  appId: "1:924558772743:web:c766b2248affc06bdeb8a2",
+  measurementId: "G-EKRTMN0VEQ"
+};
+
+const firebaseApp = initializeApp(firebaseConfig);
+const db = getFirestore(firebaseApp);
+const lotsDocRef = doc(db, 'hev_app', 'lots_v1');
+const legacyStorageKey = 'hevLotsDataV13';
+let migrationPromise = null;
 
 const $ = id => document.getElementById(id);
 const number = new Intl.NumberFormat('vi-VN').format;
 const dateLabel = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'full' });
 const receiptTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
-const storageKey = 'hevLotsDataV13';
 const displayKey = 'hevLotDisplay';
 const mobileLayout = window.matchMedia('(max-width: 720px)');
 const baseFacilities = ['KHC', 'F1979', 'F0040', 'F0025', 'F0198', 'F0370', 'M3311', 'F0131', 'F0949'];
@@ -863,17 +879,66 @@ function normalizeLots(saved) {
   });
 }
 
-function readLots() {
-  const raw = localStorage.getItem(storageKey);
-  return raw === null ? [] : normalizeLots(JSON.parse(raw));
+function lotsFromSnapshot(snap) {
+  if (!snap.exists()) return [];
+  const data = snap.data();
+  return Array.isArray(data?.lots) ? normalizeLots(data.lots) : [];
 }
 
-function reloadLots() {
+function readLegacyLots() {
   try {
-    state.lots = readLots();
-    state.warning = '';
+    const raw = localStorage.getItem(legacyStorageKey);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length ? normalizeLots(parsed) : [];
   } catch {
-    state.warning = 'Không đọc được dữ liệu đã lưu. Hãy thử mở lại trên trình duyệt đã lưu dữ liệu.';
+    return [];
+  }
+}
+
+async function migrateLegacyLotsIfNeeded() {
+  if (migrationPromise) return migrationPromise;
+  const legacy = readLegacyLots();
+  if (!legacy.length) return false;
+  migrationPromise = (async () => {
+    const migrated = await runTransaction(db, async transaction => {
+      const snap = await transaction.get(lotsDocRef);
+      const existing = lotsFromSnapshot(snap);
+      if (existing.length > 0) return false;
+      const clean = JSON.parse(JSON.stringify(legacy));
+      transaction.set(lotsDocRef, { lots: clean, updatedAt: new Date().toISOString(), migratedFromLocal: true });
+      return true;
+    });
+    if (migrated) {
+      toast('Đã tự động chuyển ' + number(legacy.length) + ' lô dữ liệu cũ từ trình duyệt lên Firestore.');
+    }
+    return migrated;
+  })();
+  try {
+    return await migrationPromise;
+  } finally {
+    migrationPromise = null;
+  }
+}
+
+async function readLots() {
+  const snap = await getDoc(lotsDocRef);
+  let lots = lotsFromSnapshot(snap);
+  if (!lots.length) {
+    await migrateLegacyLotsIfNeeded();
+    const afterSnap = await getDoc(lotsDocRef);
+    lots = lotsFromSnapshot(afterSnap);
+  }
+  return lots;
+}
+
+async function reloadLots() {
+  try {
+    state.lots = await readLots();
+    state.warning = '';
+  } catch (error) {
+    console.error(error);
+    state.warning = 'Không đọc được dữ liệu từ Firebase Firestore. Hãy kiểm tra kết nối mạng hoặc Firestore Rules.';
   }
 }
 
@@ -881,20 +946,24 @@ class DataChangeError extends Error {}
 
 async function changeData(makeChanges) {
   const role = state.role;
-  const apply = () => {
+  const updated = await runTransaction(db, async transaction => {
     if (state.role !== role) throw new DataChangeError('Vai trò đã thay đổi. Hãy mở lại thao tác.');
-    const current = readLots();
-    const updated = makeChanges(current);
-    localStorage.setItem(storageKey, JSON.stringify(updated));
-    state.lots = updated;
-    state.warning = '';
-  };
-  if (navigator.locks) await navigator.locks.request(storageKey, apply);
-  else apply();
+    const snap = await transaction.get(lotsDocRef);
+    const current = lotsFromSnapshot(snap);
+    const next = JSON.parse(JSON.stringify(makeChanges(current)));
+    const payload = { lots: next, updatedAt: new Date().toISOString() };
+    if (new Blob([JSON.stringify(payload)]).size > 950000) {
+      throw new DataChangeError('Dữ liệu vượt gần giới hạn 1 MB của Firestore. Hãy sao lưu Excel và xóa bớt lô cũ.');
+    }
+    transaction.set(lotsDocRef, payload);
+    return next;
+  });
+  state.lots = updated;
+  state.warning = '';
 }
 
 function changeError(error) {
-  return error instanceof DataChangeError ? error.message : 'Không lưu được dữ liệu trong trình duyệt. Vui lòng thử lại.';
+  return error instanceof DataChangeError ? error.message : 'Không lưu được dữ liệu lên Firebase Firestore. Vui lòng thử lại.';
 }
 
 function showMessage(id, message) {
@@ -927,8 +996,8 @@ function updateSelectors() {
   if (codes.includes(selectedFacility)) $('facilityFilter').value = selectedFacility;
 }
 
-function openRole(role) {
-  reloadLots();
+async function openRole(role) {
+  await reloadLots();
   updateSelectors();
   if (![...rolesWithAllFacilities, ...facilities()].includes(role)) return;
   state.role = role;
@@ -1387,7 +1456,7 @@ async function submitDetail(event) {
       button.dataset.openLot === String(item.id) && button.getClientRects().length);
     if (!detailDialog.open) (opener ?? $('listTitle')).focus({ preventScroll: true });
   } catch (error) {
-    reloadLots();
+    await reloadLots();
     render();
     if (state.detail === detail && detailDialog.open) showMessage('detailMessage', changeError(error));
   } finally {
@@ -1410,7 +1479,7 @@ async function applyBulk() {
   const units = [...picked.values()].reduce((sum, item) => sum + (receiving ? item.waitQty : remaining(item)), 0);
   const count = number(picked.size) + ' lô';
   const message = deleting
-    ? 'Xóa vĩnh viễn ' + count + ' đã chọn khỏi trình duyệt này?'
+    ? 'Xóa vĩnh viễn ' + count + ' đã chọn khỏi cơ sở dữ liệu?'
     : receiving ? 'Xác nhận kho đã nhận đủ ' + number(units) + ' PCS của ' + count + ' đã chọn?'
       : 'Gửi kho xác nhận toàn bộ phần chưa báo: ' + number(units) + ' PCS của ' + count + ' đã chọn?';
   if (!window.confirm(message)) return;
@@ -1435,7 +1504,7 @@ async function applyBulk() {
     toast(deleting ? 'Đã xóa ' + count + '.' : receiving ? 'Kho đã xác nhận đủ ' + count + '.' :
       'Đã gửi kho xác nhận ' + number(units) + ' PCS của ' + count + '.');
   } catch (error) {
-    reloadLots();
+    await reloadLots();
     state.selected.clear();
     toast(changeError(error));
   } finally {
@@ -1448,7 +1517,7 @@ async function applyBulk() {
 async function clearAllLots() {
   if (state.role !== 'ADMIN' || state.archiveBusy || state.warning || !state.lots.length) return;
   const baseline = JSON.stringify(state.lots);
-  if (!window.confirm('Xóa vĩnh viễn toàn bộ ' + number(state.lots.length) + ' lô cùng lịch sử trong trình duyệt này?')) return;
+  if (!window.confirm('Xóa vĩnh viễn toàn bộ ' + number(state.lots.length) + ' lô cùng lịch sử trên cơ sở dữ liệu?')) return;
   state.archiveBusy = true;
   renderArchive();
   try {
@@ -1458,9 +1527,9 @@ async function clearAllLots() {
     });
     $('dataManagement').open = false;
     updateSelectors();
-    toast('Đã xóa dữ liệu lô hàng trong trình duyệt này.');
+    toast('Đã xóa toàn bộ dữ liệu lô hàng trên cơ sở dữ liệu.');
   } catch (error) {
-    reloadLots();
+    await reloadLots();
     toast(changeError(error));
   } finally {
     state.archiveBusy = false;
@@ -1862,7 +1931,7 @@ async function processArchive(event, deleting) {
       toast('Đã tạo tệp sao lưu Excel cho ' + count + '.');
     }
   } catch (error) {
-    reloadLots();
+    await reloadLots();
     showMessage('archiveMessage', error instanceof DataChangeError ? error.message :
       deleting ? changeError(error) : 'Không tạo được tệp sao lưu Excel. Vui lòng thử lại.');
   } finally {
@@ -1871,9 +1940,15 @@ async function processArchive(event, deleting) {
   }
 }
 
-$('loginForm').addEventListener('submit', event => {
+$('loginForm').addEventListener('submit', async event => {
   event.preventDefault();
-  openRole($('roleSelect').value);
+  const submitButton = event.currentTarget.querySelector('button[type="submit"]');
+  if (submitButton) submitButton.disabled = true;
+  try {
+    await openRole($('roleSelect').value);
+  } finally {
+    if (submitButton) submitButton.disabled = false;
+  }
 });
 $('switchRole').addEventListener('click', () => {
   $('roleSelect').value = state.role;
@@ -1989,19 +2064,38 @@ $('archiveForm').addEventListener('input', () => {
 });
 $('archiveForm').addEventListener('submit', event => processArchive(event, false));
 $('deleteRange').addEventListener('click', event => processArchive(event, true));
-window.addEventListener('storage', event => {
-  if (event.key !== storageKey && event.key !== null) return;
-  reloadLots();
-  state.selected.clear();
-  updateSelectors();
-  render();
+onSnapshot(lotsDocRef, snap => {
+  try {
+    const nextLots = lotsFromSnapshot(snap);
+    if (!nextLots.length && readLegacyLots().length) {
+      migrateLegacyLotsIfNeeded().catch(console.error);
+    }
+    state.lots = nextLots;
+    state.warning = '';
+    if (state.selected.size) {
+      const selectableIds = new Set(nextLots.filter(item => allowedToSee(item) && canSelect(item)).map(item => String(item.id)));
+      for (const id of [...state.selected]) {
+        if (!selectableIds.has(id)) state.selected.delete(id);
+      }
+    }
+    updateSelectors();
+    if (state.role) render();
+  } catch (error) {
+    console.error(error);
+    state.warning = 'Dữ liệu trên Firebase Firestore có định dạng không hợp lệ.';
+    if (state.role) render();
+  }
+}, error => {
+  console.error(error);
+  state.warning = 'Không kết nối được Firebase Firestore. Hãy kiểm tra mạng hoặc Firestore Rules.';
+  if (state.role) render();
 });
 window.setInterval(() => {
   if (state.role && calendarDate(new Date()) !== state.today) render();
 }, 60000);
 
-reloadLots();
 updateSelectors();
+reloadLots().then(updateSelectors);
 </script>
 </body>
 </html>
