@@ -1723,10 +1723,9 @@ async function previewImport() {
   if (!file || state.role !== 'ADMIN') return;
   showMessage('importCounts', 'Đang đọc tệp…');
   try {
-    const [lib, bytes] = await Promise.all([spreadsheetLibrary(), file.arrayBuffer()]);
+    const [lib, bytes, current] = await Promise.all([spreadsheetLibrary(), file.arrayBuffer(), readLots()]);
     if (request !== importRequest || !importDialog.open) return;
     const workbook = lib.read(bytes, { type: 'array', raw: true });
-    const current = readLots();
     if (workbook.Sheets[backupSheet]) {
       const restored = backupImportPreview(workbook.Sheets[backupSheet], lib, current);
       state.importPreview = { restored, added: restored.length, baseline: JSON.stringify(current) };
@@ -1835,7 +1834,7 @@ async function exportWorkbook(event) {
   submit.disabled = true;
   try {
     if (isDay && !day) throw new DataChangeError('Chọn ngày báo cáo hợp lệ.');
-    const items = readLots().filter(item => matchesDateRange(item, range, dateField));
+    const items = (await readLots()).filter(item => matchesDateRange(item, range, dateField));
     if (!items.length) throw new DataChangeError('Không có lô nào trong khoảng thời gian này.');
     const lib = await spreadsheetLibrary();
     if (!exportDialog.open || state.role !== 'ADMIN') return;
@@ -1903,7 +1902,7 @@ async function processArchive(event, deleting) {
   state.archiveBusy = true;
   renderArchive();
   try {
-    const items = matches(readLots());
+    const items = matches(await readLots());
     if (!items.length) throw new DataChangeError('Không có lô nào để xử lý trong khoảng ngày này.');
     const count = number(items.length) + ' lô';
     if (deleting) {
