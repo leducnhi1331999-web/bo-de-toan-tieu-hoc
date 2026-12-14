@@ -804,7 +804,7 @@
 
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
-import { getFirestore, collection, doc, getDocFromServer, getDocsFromServer, runTransaction, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+import { getFirestore, collection, doc, getDocFromServer, query, where, runTransaction, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 
 const firebaseConfig = {
   apiKey: "AIzaSyDkg0LOe366IA1AJ4wdJRCzgPBzT3_blHc",
@@ -823,6 +823,8 @@ const sessionKey = 'hevFreshUserSession:' + firebaseConfig.projectId;
 let defaultAdminPromise = null;
 let sessionVersion = 0;
 let writingLots = false;
+let stopLotsListener = () => {};
+let lotsCurrent = false;
 
 const $ = id => document.getElementById(id);
 const number = new Intl.NumberFormat('vi-VN').format;
@@ -1005,33 +1007,57 @@ function lotsFromSnapshot(snap) {
   return normalizeLots(snap.docs.map(item => ({ ...item.data(), id: item.id })));
 }
 
-async function readLots() {
-  let snap;
-  try {
-    snap = await getDocsFromServer(lotsRef);
-  } catch (error) {
-    if (error.code === 'permission-denied') {
-      throw new DataChangeError('Firestore từ chối đọc dữ liệu. Hãy kiểm tra quyền và Firestore Rules.');
-    }
-    throw new DataChangeError('Không tải được dữ liệu lô mới nhất từ Firestore. Hãy kiểm tra kết nối rồi thử lại.');
-  }
-  try {
-    return lotsFromSnapshot(snap);
-  } catch {
-    throw new DataChangeError('Dữ liệu lô trên Firestore có định dạng không hợp lệ.');
-  }
+function readLots() {
+  if (!lotsCurrent) throw new DataChangeError(state.warning || 'Đang đồng bộ dữ liệu lô. Hãy đợi rồi thử lại.');
+  return state.lots;
 }
 
-async function reloadLots() {
+function lotsQuery(role) {
+  if (rolesWithAllFacilities.includes(role)) return lotsRef;
+  const name = facilityName(role);
+  const pastNames = new Map([['NGUYỄN THỊ THỂ', 'NGUYỄN THỊ THẾ'], ['QUÁCH THỊ QUYÊN', 'QUÁCH THỊ QUYỀN']]);
+  const past = pastNames.get(name);
+  return query(lotsRef, past ? where('facility', 'in', [name, past]) : where('facility', '==', name));
+}
+
+function listenToLots(role) {
   const version = sessionVersion;
-  try {
-    const lots = await readLots();
+  stopLotsListener = onSnapshot(lotsQuery(role), { includeMetadataChanges: true }, snap => {
     if (sessionVersion !== version) return;
-    state.lots = lots;
-    state.warning = '';
-  } catch (error) {
-    if (sessionVersion === version) state.warning = changeError(error);
-  }
+    if (snap.metadata.fromCache) {
+      lotsCurrent = false;
+      state.warning = 'Đang chờ Firestore đồng bộ. Hãy kiểm tra kết nối nếu thông báo này kéo dài.';
+      render();
+      return;
+    }
+    if (snap.metadata.hasPendingWrites) return;
+    try {
+      state.lots = lotsFromSnapshot(snap);
+      lotsCurrent = true;
+      state.warning = '';
+      if (state.selected.size) {
+        const selectableIds = new Set(state.lots.filter(canSelect).map(item => String(item.id)));
+        for (const id of state.selected) if (!selectableIds.has(id)) state.selected.delete(id);
+      }
+      updateSelectors();
+    } catch {
+      lotsCurrent = false;
+      state.warning = 'Dữ liệu lô trên Firestore có định dạng không hợp lệ.';
+    }
+    render();
+  }, error => {
+    if (sessionVersion !== version) return;
+    lotsCurrent = false;
+    state.warning = changeError(error);
+    render();
+  });
+}
+
+function resetLotsListener() {
+  stopLotsListener();
+  stopLotsListener = () => {};
+  lotsCurrent = false;
+  state.lots = [];
 }
 
 class DataChangeError extends Error {}
@@ -1132,7 +1158,7 @@ async function changeData(makeChanges, onProgress = () => {}) {
   if (writingLots) throw new DataChangeError('Web đang xử lý một thao tác khác. Hãy chờ rồi thử lại.');
   writingLots = true;
   try {
-    const current = await readLots();
+    const current = readLots();
     checkSession();
     const changes = await planLotChanges(current, makeChanges([...current]));
     if (changes.length > 1) showMessage('writeProgress', 'Đang xử lý 0/' + number(changes.length) + ' lô…');
@@ -1309,13 +1335,12 @@ function updateSelectors() {
   }
 }
 
-async function openRole(role) {
-  const version = ++sessionVersion;
-  state.role = null;
+function openRole(role) {
+  if (!role || !state.user) return;
+  sessionVersion++;
+  resetLotsListener();
+  state.warning = 'Đang đồng bộ dữ liệu lô…';
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
-  await reloadLots();
-  if (sessionVersion !== version || !role || !state.user) return;
-  if (state.user.role !== role) return openRole(state.user.role);
   updateSelectors();
   state.role = role;
   state.view = 'lots';
@@ -1342,11 +1367,13 @@ async function openRole(role) {
   $('mobileNav').hidden = role !== 'ADMIN';
   $('facilityFilter').hidden = !getsAllFacilities();
   changeView('lots');
+  listenToLots(role);
   $('listTitle').focus({ preventScroll: true });
 }
 
 function logout(message = '') {
   sessionVersion++;
+  resetLotsListener();
   try { localStorage.removeItem(sessionKey); } catch {}
   state.user = null;
   state.role = null;
@@ -1818,7 +1845,6 @@ async function submitDetail(event) {
       button.dataset.openLot === String(item.id) && button.getClientRects().length);
     if (!detailDialog.open) (opener ?? $('listTitle')).focus({ preventScroll: true });
   } catch (error) {
-    await reloadLots();
     render();
     if (state.detail === detail && detailDialog.open) showMessage('detailMessage', changeError(error));
   } finally {
@@ -1869,7 +1895,6 @@ async function applyBulk() {
     toast(deleting ? 'Đã xóa ' + count + '.' : receiving ? 'Kho đã xác nhận đủ ' + count + '.' :
       'Đã gửi kho xác nhận ' + number(units) + ' PCS của ' + count + '.');
   } catch (error) {
-    await reloadLots();
     const remainingIds = new Set(state.lots.filter(canSelect).map(item => String(item.id)));
     for (const id of state.selected) if (!remainingIds.has(id)) state.selected.delete(id);
     toast(changeError(error));
@@ -1898,7 +1923,7 @@ async function clearAllLots() {
   showMessage('archiveMessage', '');
   renderArchive();
   try {
-    const items = await readLots();
+    const items = readLots();
     if (state.role !== 'ADMIN' || sessionVersion !== version) return;
     if (!items.length) throw new DataChangeError('Firestore hiện không có lô nào để xóa.');
     const baseline = archiveVersion(items);
@@ -1916,7 +1941,6 @@ async function clearAllLots() {
     updateSelectors();
     toast('Đã xóa ' + number(items.length) + ' lô đã xác nhận.');
   } catch (error) {
-    await reloadLots();
     toast(changeError(error));
   } finally {
     state.archiveBusy = false;
@@ -2170,7 +2194,7 @@ async function previewImport() {
     if (!backup && !rows.length) throw new DataChangeError('Trang tính có tiêu đề nhưng chưa có dòng dữ liệu.');
     readingFile = false;
     showMessage('importCounts', 'Đang đối chiếu với Firestore…');
-    const current = await readLots();
+    const current = readLots();
     if (request !== importRequest || !importDialog.open || sessionVersion !== version) return;
     if (backup) {
       const { restored, issues } = backupImportPreview(rows, current);
@@ -2282,7 +2306,7 @@ async function exportWorkbook(event) {
   submit.disabled = true;
   try {
     if (isDay && !day) throw new DataChangeError('Chọn ngày báo cáo hợp lệ.');
-    const items = (await readLots()).filter(item => matchesDateRange(item, range, dateField));
+    const items = readLots().filter(item => matchesDateRange(item, range, dateField));
     if (!items.length) throw new DataChangeError('Không có lô nào trong khoảng thời gian này.');
     const lib = await spreadsheetLibrary();
     if (!exportDialog.open || state.role !== 'ADMIN') return;
@@ -2351,7 +2375,7 @@ async function processArchive(event, deleting) {
   state.archiveBusy = true;
   renderArchive();
   try {
-    const items = matches(await readLots());
+    const items = matches(readLots());
     if (state.role !== 'ADMIN' || sessionVersion !== version) return;
     if (!items.length) throw new DataChangeError('Không có lô nào để xử lý trong khoảng ngày này.');
     const count = number(items.length) + ' lô';
@@ -2381,7 +2405,6 @@ async function processArchive(event, deleting) {
       toast('Đã tạo tệp sao lưu Excel cho ' + count + '.');
     }
   } catch (error) {
-    await reloadLots();
     showMessage('archiveMessage', error instanceof DataChangeError ? error.message :
       deleting ? changeError(error) : 'Không tạo được tệp sao lưu Excel. Vui lòng thử lại.');
   } finally {
@@ -2774,30 +2797,6 @@ $('archiveForm').addEventListener('input', () => {
 });
 $('archiveForm').addEventListener('submit', event => processArchive(event, false));
 $('deleteRange').addEventListener('click', event => processArchive(event, true));
-onSnapshot(lotsRef, { includeMetadataChanges: true }, snap => {
-  try {
-    if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
-    const nextLots = lotsFromSnapshot(snap);
-    state.lots = nextLots;
-    state.warning = '';
-    if (state.selected.size) {
-      const selectableIds = new Set(nextLots.filter(item => allowedToSee(item) && canSelect(item)).map(item => String(item.id)));
-      for (const id of [...state.selected]) {
-        if (!selectableIds.has(id)) state.selected.delete(id);
-      }
-    }
-    updateSelectors();
-    if (state.role) render();
-  } catch (error) {
-    console.error(error);
-    state.warning = 'Dữ liệu trên Firebase Firestore có định dạng không hợp lệ.';
-    if (state.role) render();
-  }
-}, error => {
-  console.error(error);
-  state.warning = 'Không kết nối được Firebase Firestore. Hãy kiểm tra mạng hoặc Firestore Rules.';
-  if (state.role) render();
-});
 onSnapshot(usersDocRef, { includeMetadataChanges: true }, snap => {
   try {
     if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
@@ -2830,8 +2829,8 @@ window.setInterval(() => {
 }, 60000);
 
 updateSelectors();
-Promise.all([reloadLots(), readUsers().then(users => { state.users = users; })])
-  .then(async () => {
+readUsers().then(async users => {
+    state.users = users;
     updateSelectors();
     await updateLoginHint();
     await restoreSession();
