@@ -99,15 +99,14 @@
   .workspace { min-width: 0; }
   .topbar {
     display: flex; align-items: center; justify-content: space-between; gap: 9px;
-    min-height: 65px; padding: 8px clamp(18px, 2.8vw, 43px); border-bottom: 1px solid var(--line); background: var(--paper);
+    min-height: 48px; padding: 5px clamp(18px, 2.8vw, 43px); border-bottom: 1px solid var(--line); background: var(--paper);
   }
   .topbar-title, .topbar-start, .topbar-end { display: flex; align-items: center; gap: 10px; }
   .topbar-title { font-weight: 700; }
   .topbar-title .brand-icon { display: none; }
-  .topbar-end { gap: 14px; }
+  .topbar-end { gap: 10px; min-width: 0; }
   .today { color: var(--muted); font-size: 12px; }
-  .role-button { min-height: 42px; gap: 8px; padding-left: 6px; font-size: 12px; }
-  .role-symbol { display: grid; place-items: center; min-width: 28px; height: 28px; padding-inline: 4px; border-radius: 6px; background: var(--soft); color: var(--brand); font-size: 10px; }
+  #roleLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
   .mobile-nav { display: none; }
   .mobile-nav [data-import] { display: none; }
 
@@ -137,7 +136,7 @@
   .panel-heading h2 { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
   .count-pill { padding: 3px 7px; border-radius: 15px; background: var(--soft); color: #355d67; font-size: 11px; font-weight: 700; letter-spacing: 0; }
   .display-options { display: flex; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); }
-  .display-options button { min-height: 32px; padding: 4px 9px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 650; }
+  .display-options button { min-height: 32px; padding: 4px 9px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 650; white-space: nowrap; }
   .display-options button[aria-pressed="true"] { background: white; border-color: #cbdade; color: var(--brand); }
   .tools, .bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 16px 13px; }
   .tools .search { flex: 1 1 190px; }
@@ -302,8 +301,7 @@
     .card-foot .button { min-width: 0; min-height: 44px; padding: 4px 6px; font-size: 15px; font-weight: 700; }
     .today { display: none; }
     .topbar { min-height: 45px; padding: 3px 8px; }
-    .topbar-end, .topbar-end .role-button { min-width: 0; }
-    #roleLabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #roleLabel { font-size: 11px; }
     .layout[data-view="lots"] .topbar-title { display: none; }
     .display-options button { min-height: 31px; padding-inline: 8px; }
     .mobile-nav { padding: 4px 10px; }
@@ -345,9 +343,9 @@
     #compactTable .selector-cell { width: 40px; padding-inline: 0; }
     .list-footer { padding-block: 5px; }
   }
-  .topbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .topbar-actions .button { min-height: 36px; padding: 6px 10px; font-size: 13px; }
-  #userBadge { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; min-height: 36px; padding: 4px 10px; }
+  .topbar-actions { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .topbar-actions .logout-icon { flex: none; width: 36px; min-height: 36px; padding: 0; }
+  .logout-icon svg { width: 18px; height: 18px; }
   .user-form { padding: 14px 16px; display: grid; gap: 12px; }
   .user-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
   .user-form-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -361,7 +359,6 @@
     .pagination .button { min-height: 44px; }
     .intro .button { min-height: 37px; }
     .topbar-title { gap: 7px; font-size: 13px; }
-    .role-button { min-height: 36px; font-size: 11px; padding: 3px 7px; }
     #bulkBar[data-role="ADMIN"] #bulkAction { order: 1; flex: 1; }
     #bulkBar[data-role="ADMIN"] #applyBulk { order: 2; }
     dialog { width: 100%; max-width: 100%; max-height: 94%; margin: auto 0 0; border-radius: 14px 14px 0 0; }
@@ -412,11 +409,12 @@
       <div class="topbar-end">
         <time id="todayLabel" class="today"></time>
         <div class="topbar-actions">
-          <div id="userBadge" class="role-button" aria-live="polite">
-            <span id="roleMark" class="role-symbol" aria-hidden="true"></span><span id="roleLabel"></span>
-          </div>
-          <button id="openPasswordDialog" class="button" type="button">Đổi mật khẩu</button>
-          <button id="logoutButton" class="button" type="button">Đăng xuất</button>
+          <span id="roleLabel" aria-live="polite"></span>
+          <button id="logoutButton" class="button logout-icon" type="button" aria-label="Đăng xuất" title="Đăng xuất">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M10 4H5v16h5M10 12h10m-4-4 4 4-4 4"/>
+            </svg>
+          </button>
         </div>
       </div>
     </header>
@@ -1231,13 +1229,16 @@ async function readUsers() {
 
 async function changeUsers(makeChanges) {
   const user = state.user;
+  if (state.role !== 'ADMIN' || user?.role !== 'ADMIN') {
+    throw new DataChangeError('Chỉ quản trị viên được thay đổi tài khoản.');
+  }
   const version = sessionVersion;
   const updated = await runTransaction(db, async transaction => {
     const snap = await transaction.get(usersDocRef);
     const current = usersFromSnapshot(snap);
     const account = current.find(item => item.username === user?.username);
-    if (!account?.active || account.role !== user.role || account.passwordHash !== user.passwordHash ||
-        account.role === 'VIEWER' || sessionVersion !== version) {
+    if (!account?.active || account.role !== 'ADMIN' || account.passwordHash !== user.passwordHash ||
+        sessionVersion !== version) {
       throw new DataChangeError('Tài khoản hoặc quyền đã thay đổi. Hãy đăng nhập lại.');
     }
     const changes = makeChanges(current);
@@ -1334,12 +1335,11 @@ async function openRole(role) {
   const userLabel = state.user?.displayName && state.user.displayName !== roleLabel
     ? state.user.displayName + ' · ' + roleLabel : roleLabel;
   $('roleLabel').textContent = userLabel;
-  $('roleMark').textContent = role === 'ADMIN' ? 'QT' : role === 'RECEIVER' ? 'K' : role === 'VIEWER' ? 'X' : role.slice(-2);
+  $('roleLabel').title = userLabel;
   $('loginView').hidden = true;
   $('appView').hidden = false;
   for (const element of document.querySelectorAll('[data-admin]')) element.hidden = role !== 'ADMIN';
   $('mobileNav').hidden = role !== 'ADMIN';
-  $('openPasswordDialog').hidden = role === 'VIEWER';
   $('facilityFilter').hidden = !getsAllFacilities();
   changeView('lots');
   $('listTitle').focus({ preventScroll: true });
@@ -2450,8 +2450,7 @@ function renderUsers() {
 }
 
 function openPasswordModal(targetUsername = state.user?.username) {
-  if (!state.user || state.role === 'VIEWER' || !targetUsername ||
-      (targetUsername !== state.user.username && state.role !== 'ADMIN')) return;
+  if (state.role !== 'ADMIN' || state.user?.role !== 'ADMIN' || !targetUsername) return;
   const target = state.users.find(u => u.username === targetUsername);
   if (!target) return;
   const selfChange = target.username === state.user.username;
@@ -2470,7 +2469,7 @@ function openPasswordModal(targetUsername = state.user?.username) {
 async function savePassword(event) {
   event.preventDefault();
   const target = state.passwordTarget;
-  if (!target || !state.user || state.role === 'VIEWER' || $('savePasswordButton').disabled) return;
+  if (!target || state.role !== 'ADMIN' || state.user?.role !== 'ADMIN' || $('savePasswordButton').disabled) return;
   const version = sessionVersion;
   const currentPass = $('currentPasswordInput').value;
   const nextPass = $('newPasswordInput').value;
@@ -2632,7 +2631,6 @@ $('loginForm').addEventListener('submit', async event => {
   }
 });
 $('logoutButton').addEventListener('click', () => logout());
-$('openPasswordDialog').addEventListener('click', () => openPasswordModal());
 $('passwordForm').addEventListener('submit', savePassword);
 passwordDialog.addEventListener('close', () => { if (!passwordDialog.open) state.passwordTarget = null; });
 $('newUserRole').addEventListener('change', () => {
