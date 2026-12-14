@@ -731,6 +731,7 @@
       <button type="button" class="button close-icon" aria-label="Đóng" data-close>×</button>
     </div>
     <p class="help">Các cột Excel gồm Họ và tên, Mã hàng, Số lô, Số lượng, Ngày nhận hàng và Ngày trả hàng. Có thể để trống ô Ngày nhận hàng.</p>
+    <p class="help">Cùng số lô nhưng khác mã hàng hoặc số lượng sẽ được nhập thành dòng riêng.</p>
     <div class="field" style="margin-top: 12px">
       <label for="excelUpload">Tệp dữ liệu</label>
       <input id="excelUpload" class="control" type="file" accept=".xlsx,.xls,.csv">
@@ -1065,7 +1066,7 @@ async function planLotChanges(before, after) {
   }
   for (const [id, item] of previous) changes.push({ id, before: lotFields(item), after: null });
   if (new Set(changes.map(change => change.id)).size !== changes.length) {
-    throw new DataChangeError('Có lô trùng mã cơ sở và số lô trong lần xử lý. Hãy kiểm tra lại dữ liệu.');
+    throw new DataChangeError('Có dòng trùng họ tên, số lô, mã hàng và số lượng trong lần xử lý.');
   }
   return changes;
 }
@@ -2025,7 +2026,7 @@ function workbookRows(workbook, lib) {
 }
 
 function lotKey(item) {
-  return JSON.stringify([headingKey(item.facility), item.lot.toUpperCase()]);
+  return JSON.stringify([headingKey(item.facility), item.lot.toUpperCase(), item.code.toUpperCase(), item.qty]);
 }
 
 function makeImportPreview(rows, current) {
@@ -2052,10 +2053,9 @@ function makeImportPreview(rows, current) {
     else if (plan.qty === null || plan.qty < 1 || plan.qty > 1000000000) problem = 'số lượng phải là số nguyên lớn hơn 0.';
     else if (!plan.date) problem = 'ngày trả hàng không hợp lệ.';
     else if (plan.deliveryDate === '') problem = 'ngày nhận hàng không hợp lệ.';
-    else if (seen.get(key) > 1) problem = 'trùng cơ sở và số lô trong tệp.';
-    else if (previous === null) problem = 'trùng cơ sở và số lô trong dữ liệu đang lưu.';
-    else if (previous && plan.qty < previous.doneQty + previous.waitQty) problem = 'số lượng mới thấp hơn tổng kho đã nhận và đang chờ kho.';
-    else if (previous && previous.code && previous.code !== 'Unknown' && previous.code.toUpperCase() !== plan.code.toUpperCase()) problem = 'mã sản phẩm khác với lô đang lưu.';
+    else if (seen.get(key) > 1) problem = 'trùng họ tên, số lô, mã hàng và số lượng trong tệp.';
+    else if (previous === null) problem = 'trùng họ tên, số lô, mã hàng và số lượng trong dữ liệu đang lưu.';
+    else if (previous && plan.qty < previous.doneQty + previous.waitQty) problem = 'số lượng thấp hơn tổng kho đã nhận và đang chờ kho.';
     if (problem) {
       importTotals.issues.push('Dòng ' + line + ' · ' + problem);
       continue;
@@ -2101,7 +2101,7 @@ function backupImportPreview(items, current) {
   for (const item of items) {
     const key = lotKey(item);
     if (existing.has(key)) continue;
-    const label = item.facility + ' / ' + item.lot;
+    const label = item.facility + ' / ' + item.lot + ' / ' + item.code + ' / ' + number(item.qty) + ' PCS';
     if (seen.get(key) > 1) {
       issues.push(label + ' · trùng lô trong tệp sao lưu.');
       continue;
