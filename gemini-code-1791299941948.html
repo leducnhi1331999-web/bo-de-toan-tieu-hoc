@@ -836,10 +836,10 @@ const facilityAccounts = new Map([
   ['F0040', 'NGUYỄN THỊ NGÀ'],
   ['F0025', 'NGUYỄN THỊ NHÀI'],
   ['F0198', 'NGUYỄN THỊ NINH'],
-  ['F0370', 'NGUYỄN THỊ THẾ'],
+  ['F0370', 'NGUYỄN THỊ THỂ'],
   ['M3311', 'NGUYỄN VĂN ĐỨC'],
   ['F0131', 'PHẠM THỊ THUẬN'],
-  ['F0949', 'QUÁCH THỊ QUYỀN'],
+  ['F0949', 'QUÁCH THỊ QUYÊN'],
   ['F1965', 'HỒNG NHUNG'],
   ['VIETKAI', 'Vietkai']
 ]);
@@ -1039,7 +1039,7 @@ class DataChangeError extends Error {}
 function lotFields(item) {
   if (!item) return null;
   return {
-    facility: item.facility, code: item.code, lot: item.lot, qty: item.qty,
+    facility: facilityName(item.facility), code: item.code, lot: item.lot, qty: item.qty,
     doneQty: item.doneQty, waitQty: item.waitQty, date: item.date || '',
     deliveryDate: item.deliveryDate || '', history: item.history ?? []
   };
@@ -1177,7 +1177,7 @@ function normalizeUsers(saved) {
     seen.add(username);
     return [{
       username,
-      displayName: text(item?.displayName) || username,
+      displayName: facilityName(item?.displayName) || username,
       role,
       passwordHash,
       active: item?.active !== false,
@@ -1701,7 +1701,7 @@ function showHistory(item) {
       : recorded === 0 ? '0 PCS · Chưa nhận hàng' : number(recorded) + ' PCS';
     row.append(text(record?.time) + ' · ', value);
     if (returned > 0) row.append(' · Trả ' + number(returned) + ' PCS về cơ sở');
-    if (text(record?.by)) row.append(' · ' + text(record.by));
+    if (text(record?.by)) row.append(' · ' + facilityName(record.by));
     return row;
   });
   if (!entries.length) {
