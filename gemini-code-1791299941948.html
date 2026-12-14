@@ -528,7 +528,7 @@
               <div class="field">
                 <label for="summaryDateField">Lọc theo</label>
                 <select id="summaryDateField" class="control">
-                  <option value="deliveryDate">Ngày giao</option><option value="date">Hạn trả</option>
+                  <option value="deliveryDate">Ngày nhận hàng</option><option value="date">Ngày trả hàng</option>
                 </select>
               </div>
               <div class="field">
@@ -592,6 +592,18 @@
         <div class="intro">
           <div><h1>Quản lý tài khoản</h1><p>Tạo và phân quyền tài khoản cho quản trị viên, kho nhận hàng và các cơ sở.</p></div>
         </div>
+        <section class="panel" style="margin-bottom: 14px;" aria-labelledby="facilityAccountsTitle">
+          <div class="panel-heading"><h2 id="facilityAccountsTitle">Tạo 11 tài khoản cơ sở</h2></div>
+          <form id="facilityAccountsForm" class="user-form">
+            <div class="field">
+              <label for="facilityPasswordPrefix">Tiền tố mật khẩu ban đầu</label>
+              <input id="facilityPasswordPrefix" class="control" type="password" autocomplete="off" maxlength="64" required>
+              <p class="help">Mật khẩu ban đầu được tạo từ tiền tố bạn nhập và tên đăng nhập viết thường.</p>
+            </div>
+            <button id="createFacilityAccounts" class="button button-primary" type="submit">Tạo các tài khoản còn thiếu</button>
+            <p id="facilityAccountsMessage" class="dialog-message" role="status" hidden></p>
+          </form>
+        </section>
         <section class="panel" aria-labelledby="createUserTitle">
           <div class="panel-heading"><h2 id="createUserTitle">Tạo tài khoản mới</h2></div>
           <form id="createUserForm" class="user-form">
@@ -600,7 +612,7 @@
               <div class="field"><label for="newDisplayName">Tên hiển thị</label><input id="newDisplayName" class="control" type="text" placeholder="Ví dụ: Kho nhận ca sáng" required></div>
               <div class="field"><label for="newPassword">Mật khẩu</label><input id="newPassword" class="control" type="password" placeholder="Tối thiểu 4 ký tự" required></div>
               <div class="field"><label for="newUserRole">Vai trò</label><select id="newUserRole" class="control"></select></div>
-              <div id="newCustomFacilityGroup" class="field" hidden><label for="newCustomFacility">Mã cơ sở mới</label><input id="newCustomFacility" class="control" type="text" placeholder="Ví dụ: F2026"></div>
+              <div id="newCustomFacilityGroup" class="field" hidden><label for="newCustomFacility">Họ và tên cơ sở mới</label><input id="newCustomFacility" class="control" type="text" maxlength="80"></div>
             </div>
             <div class="user-form-actions">
               <p id="createUserMessage" class="dialog-message" role="alert" hidden></p>
@@ -718,7 +730,7 @@
       <div><h2 id="importTitle">Nhập dữ liệu từ Excel</h2><p class="help">Nhập kế hoạch XLSX, XLS, CSV hoặc khôi phục lô còn thiếu từ tệp sao lưu HEV.</p></div>
       <button type="button" class="button close-icon" aria-label="Đóng" data-close>×</button>
     </div>
-    <p class="help">Dòng tiêu đề cần có Cơ sở, Mã hàng, Số lô, Số lượng và Thời hạn (hoặc Ngày hạn). Cột Ngày giao có thể để trống. Ngày dạng chữ có thể viết 01/12/2026, 2026-12-01 hoặc 1-Dec-2026.</p>
+    <p class="help">Các cột Excel gồm Họ và tên, Mã hàng, Số lô, Số lượng, Ngày nhận hàng và Ngày trả hàng. Có thể để trống ô Ngày nhận hàng.</p>
     <div class="field" style="margin-top: 12px">
       <label for="excelUpload">Tệp dữ liệu</label>
       <input id="excelUpload" class="control" type="file" accept=".xlsx,.xls,.csv">
@@ -749,7 +761,7 @@
       <div class="field">
         <label for="exportDateField">Lọc theo</label>
         <select id="exportDateField" class="control">
-          <option value="deliveryDate">Ngày giao</option><option value="date">Hạn trả</option>
+          <option value="deliveryDate">Ngày nhận hàng</option><option value="date">Ngày trả hàng</option>
         </select>
       </div>
       <div class="field">
@@ -806,9 +818,9 @@ const firebaseConfig = {
 
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp);
-const lotsRef = collection(db, 'hev_lots_legacy');
-const usersDocRef = doc(db, 'hev_app', 'users_v1');
-const sessionKey = 'hevUserSessionV1';
+const lotsRef = collection(db, 'hev_lots_fresh');
+const usersDocRef = doc(db, 'hev_fresh', 'users');
+const sessionKey = 'hevFreshUserSession:' + firebaseConfig.projectId;
 let defaultAdminPromise = null;
 let sessionVersion = 0;
 let writingLots = false;
@@ -819,8 +831,21 @@ const dateLabel = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'full' });
 const receiptTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 const displayKey = 'hevLotDisplay';
 const mobileLayout = window.matchMedia('(max-width: 720px)');
-const baseFacilities = ['KHC', 'F1979', 'F0040', 'F0025', 'F0198', 'F0370', 'M3311', 'F0131', 'F0949'];
+const facilityAccounts = new Map([
+  ['KHC', 'Nguyễn Hồng Khánh'],
+  ['F1979', 'NGUYỄN THỊ HOA'],
+  ['F0040', 'NGUYỄN THỊ NGÀ'],
+  ['F0025', 'NGUYỄN THỊ NHÀI'],
+  ['F0198', 'NGUYỄN THỊ NINH'],
+  ['F0370', 'NGUYỄN THỊ THẾ'],
+  ['M3311', 'NGUYỄN VĂN ĐỨC'],
+  ['F0131', 'PHẠM THỊ THUẬN'],
+  ['F0949', 'QUÁCH THỊ QUYỀN'],
+  ['F1965', 'HỒNG NHUNG'],
+  ['VIETKAI', 'Vietkai']
+]);
 const rolesWithAllFacilities = ['ADMIN', 'RECEIVER', 'VIEWER'];
+const facilityNames = new Map([...facilityAccounts.values()].map(name => [headingKey(name), name]));
 const statusLabels = { PENDING: 'Đang làm', PARTIAL: 'Đã nhận một phần', WAITING: 'Chờ kho', DONE: 'Đã xong', INVALID: 'Cần kiểm tra' };
 const state = {
   lots: [], users: [], user: null, role: null, view: 'lots', status: 'ALL', overdue: false, page: 1, visible: [],
@@ -917,19 +942,37 @@ function getsAllFacilities() {
 }
 
 function allowedToSee(item) {
-  return getsAllFacilities() || item.facility === state.role;
+  return getsAllFacilities() || (state.role && headingKey(item.facility) === headingKey(state.role));
 }
 
 function facilities() {
-  return [...new Set([...baseFacilities, ...state.lots.map(item => item.facility)])]
-    .filter(code => code && code !== 'ALL' && !rolesWithAllFacilities.includes(code));
+  const names = new Map(facilityNames);
+  for (const rawName of [...state.lots.map(item => item.facility), ...state.users.map(user => user.role)]) {
+    const name = facilityName(rawName);
+    if (isFacilityName(name) && !names.has(headingKey(name))) names.set(headingKey(name), name);
+  }
+  return [...names.values()];
+}
+
+function facilityName(value) {
+  const name = text(value).normalize('NFC').replace(/\s+/g, ' ');
+  return facilityNames.get(headingKey(name)) ?? name;
+}
+
+function isFacilityName(name) {
+  return /^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._\-’']{0,79}$/u.test(name) &&
+    !['ALL', 'CUSTOM', ...rolesWithAllFacilities].includes(name.toUpperCase());
+}
+
+function facilityLabel(name) {
+  return facilityName(name) || 'Chưa có cơ sở';
 }
 
 function roleName(role) {
   if (role === 'ADMIN') return 'Quản trị viên';
   if (role === 'RECEIVER') return 'Kho nhận hàng';
   if (role === 'VIEWER') return 'Chỉ xem';
-  return 'Cơ sở ' + role;
+  return facilityLabel(role);
 }
 
 function normalizeLots(saved) {
@@ -950,7 +993,7 @@ function normalizeLots(saved) {
     assigned.add(String(id));
     return {
       ...item, id,
-      facility: text(item.facility).toUpperCase(),
+      facility: facilityName(item.facility),
       code: text(item.code),
       lot: text(item.lot),
       date: normalizeDate(item.date) || text(item.date),
@@ -1107,7 +1150,7 @@ async function changeData(makeChanges, onProgress = () => {}) {
 
 function changeError(error) {
   if (error instanceof DataChangeError) return error.message;
-  if (error?.code === 'permission-denied') return 'Firestore từ chối thao tác. Hãy kiểm tra bộ Rules của bản đăng nhập cũ.';
+  if (error?.code === 'permission-denied') return 'Firestore từ chối thao tác. Hãy kiểm tra Rules của bản HEV mới.';
   if (error?.code === 'resource-exhausted') return 'Firestore đã chạm hạn mức. Hãy kiểm tra mục Usage rồi thử lại.';
   if (error?.code === 'unavailable') return 'Mất kết nối với Firestore. Hãy kiểm tra mạng rồi thử lại.';
   return 'Không hoàn tất được thao tác với Firestore. Vui lòng thử lại.';
@@ -1128,7 +1171,8 @@ function normalizeUsers(saved) {
   const seen = new Set();
   return saved.flatMap(item => {
     const username = normalizeUsername(item?.username);
-    const role = text(item?.role).toUpperCase();
+    const rawRole = text(item?.role);
+    const role = rolesWithAllFacilities.includes(rawRole.toUpperCase()) ? rawRole.toUpperCase() : facilityName(rawRole);
     const passwordHash = text(item?.passwordHash);
     if (!username || !role || !passwordHash || seen.has(username)) return [];
     seen.add(username);
@@ -1195,7 +1239,9 @@ async function changeUsers(makeChanges) {
         account.role === 'VIEWER' || sessionVersion !== version) {
       throw new DataChangeError('Tài khoản hoặc quyền đã thay đổi. Hãy đăng nhập lại.');
     }
-    const next = normalizeUsers(makeChanges(current));
+    const changes = makeChanges(current);
+    if (changes === current) return current;
+    const next = normalizeUsers(changes);
     if (!next.some(user => user.role === 'ADMIN' && user.active)) {
       throw new DataChangeError('Hệ thống phải còn ít nhất 1 Quản trị viên đang hoạt động.');
     }
@@ -1244,7 +1290,7 @@ function updateSelectors() {
   const codes = facilities();
   const facilitySelect = $('facilityFilter');
   const selectedFacility = facilitySelect.value;
-  facilitySelect.replaceChildren(new Option('Tất cả cơ sở', 'ALL'), ...codes.map(code => new Option(code, code)));
+  facilitySelect.replaceChildren(new Option('Tất cả cơ sở', 'ALL'), ...codes.map(code => new Option(facilityLabel(code), code)));
   if (codes.includes(selectedFacility)) facilitySelect.value = selectedFacility;
 
   const roleSelect = $('newUserRole');
@@ -1253,7 +1299,7 @@ function updateSelectors() {
     const options = [
       ...rolesWithAllFacilities.map(role => new Option(roleName(role), role)),
       ...codes.map(code => new Option(roleName(code), code)),
-      new Option('+ Nhập mã cơ sở khác...', 'CUSTOM')
+      new Option('+ Nhập họ và tên cơ sở khác...', 'CUSTOM')
     ];
     roleSelect.replaceChildren(...options);
     if ([...rolesWithAllFacilities, ...codes, 'CUSTOM'].includes(previous)) roleSelect.value = previous;
@@ -1283,7 +1329,9 @@ async function openRole(role) {
   $('summaryDate').value = calendarDate(new Date());
   $('summaryDateField').value = 'deliveryDate';
   $('dataManagement').open = false;
-  const userLabel = state.user ? state.user.displayName + ' · ' + roleName(role) : roleName(role);
+  const roleLabel = roleName(role);
+  const userLabel = state.user?.displayName && state.user.displayName !== roleLabel
+    ? state.user.displayName + ' · ' + roleLabel : roleLabel;
   $('roleLabel').textContent = userLabel;
   $('roleMark').textContent = role === 'ADMIN' ? 'QT' : role === 'RECEIVER' ? 'K' : role === 'VIEWER' ? 'X' : role.slice(-2);
   $('loginView').hidden = true;
@@ -1444,7 +1492,7 @@ function populateLot(template, item) {
   if (!compact) {
     const status = lotStatus(item);
     const late = isOverdue(item, state.today);
-    field(entry, 'facility').textContent = item.facility || 'Chưa có cơ sở';
+    field(entry, 'facility').textContent = facilityLabel(item.facility);
     field(entry, 'received').textContent = number(item.doneQty);
     field(entry, 'waiting').textContent = number(item.waitQty);
     field(entry, 'remaining').textContent = status === 'INVALID' ? '—' : number(remaining(item));
@@ -1460,7 +1508,7 @@ function populateLot(template, item) {
 
   entry.querySelector('[data-select-col]').hidden = !state.bulk;
   button.dataset.openLot = String(item.id);
-  const identity = code.textContent + ', lô ' + item.lot + (getsAllFacilities() ? ', cơ sở ' + item.facility : '');
+  const identity = code.textContent + ', lô ' + item.lot + (getsAllFacilities() ? ', cơ sở ' + facilityLabel(item.facility) : '');
   button.setAttribute('aria-label', compact ? identity + ' · ' + actionLabel : actionLabel + ' ' + identity);
 
   const checkbox = entry.querySelector('[data-choose]');
@@ -1476,7 +1524,7 @@ function renderLots(now) {
   const facility = getsAllFacilities() ? $('facilityFilter').value : state.role;
   const week = weekRange(now, $('weekFilter').value);
   const roleLots = state.lots.filter(allowedToSee);
-  const scoped = roleLots.filter(item => (facility === 'ALL' || item.facility === facility) &&
+  const scoped = roleLots.filter(item => (facility === 'ALL' || headingKey(item.facility) === headingKey(facility)) &&
     (!search || item.code.toLowerCase().includes(search) || item.lot.toLowerCase().includes(search)) && matchesDateRange(item, week));
   const statusLots = scoped.filter(item => state.status === 'ALL' || metricStatus(lotStatus(item)) === state.status);
   const overdue = statusLots.filter(item => isOverdue(item, state.today));
@@ -1577,7 +1625,7 @@ function changePage(delta) {
 function renderSummary(now) {
   const { period, day, range, dateField } = reportFilter('summary', now);
   const isDay = period === 'DAY';
-  const dayLabel = dateField === 'deliveryDate' ? 'ngày giao' : 'hạn trả';
+  const dayLabel = dateField === 'deliveryDate' ? 'ngày nhận hàng' : 'ngày trả hàng';
   $('summaryDayFields').hidden = !isDay;
   $('summaryContext').textContent = isDay
     ? (day ? 'Tiến độ hiện tại của các lô có ' + dayLabel + ' ' + formatDate(day) + '.' : 'Chọn một ngày để xem tiến độ các lô.')
@@ -1605,7 +1653,7 @@ function renderSummary(now) {
   const entries = [...groups].sort(([left], [right]) => left.localeCompare(right, 'vi', { numeric: true }));
   $('summaryBody').replaceChildren(...entries.map(([facility, values]) => {
     const row = copyTemplate('summaryRow');
-    field(row, 'facility').textContent = facility || 'Chưa có cơ sở';
+    field(row, 'facility').textContent = facilityLabel(facility);
     field(row, 'total').textContent = number(values.qty);
     field(row, 'received').textContent = number(values.done);
     field(row, 'waiting').textContent = number(values.wait);
@@ -1676,10 +1724,10 @@ function openDetail(id) {
     maximum: receiving ? item.waitQty : remaining(item)
   };
   $('detailTitle').textContent = receiving ? 'Xác nhận kho nhận hàng' : viewOnly ? 'Chi tiết lô hàng' : 'Báo giao sản lượng';
-  $('detailMeta').textContent = 'Lô ' + item.lot + ' · Cơ sở ' + item.facility;
+  $('detailMeta').textContent = 'Lô ' + item.lot + ' · ' + facilityLabel(item.facility);
   $('detailCode').textContent = item.code;
   const deliveryDate = normalizeDate(item.deliveryDate);
-  showMessage('detailDeliveryDate', deliveryDate ? 'Ngày giao · ' + formatDate(deliveryDate) : '');
+  showMessage('detailDeliveryDate', deliveryDate ? 'Ngày nhận hàng · ' + formatDate(deliveryDate) : '');
   $('detailDue').textContent = 'Hạn trả · ' + formatDate(item.date);
   $('detailStatus').textContent = statusLabels[status];
   $('detailStatus').dataset.status = status;
@@ -1913,11 +1961,12 @@ function headingKey(value) {
 }
 
 const excelColumns = {
-  facility: ['co so'],
-  code: ['ma hang', 'ma sp', 'ma san pham'],
-  lot: ['so lo', 'lot'],
-  qty: ['so luong', 'sl', 'tong phai giao', 'phai giao'],
-  date: ['ngay han', 'thoi han', 'han tra', 'han tra hien tai']
+  facility: 'ho va ten',
+  code: 'ma hang',
+  lot: 'so lo',
+  qty: 'so luong',
+  deliveryDate: 'ngay nhan hang',
+  date: 'ngay tra hang'
 };
 
 const excelMonthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -1945,12 +1994,11 @@ function workbookRows(workbook, lib) {
   const first = rows.findIndex(row => row.some(value => text(value)));
   if (first < 0) throw new DataChangeError('Trang tính đầu tiên trống.');
   const headers = rows[first].map(headingKey);
-  const indices = Object.fromEntries(Object.entries(excelColumns).map(([key, names]) =>
-    [key, headers.findIndex(header => names.includes(header))]));
+  const indices = Object.fromEntries(Object.entries(excelColumns).map(([key, name]) => [key, headers.indexOf(name)]));
   if (Object.values(indices).some(index => index < 0)) {
-    throw new DataChangeError('Thiếu cột bắt buộc. Kiểm tra các tiêu đề Cơ sở, Mã hàng, Số lô, Số lượng và Thời hạn (hoặc Ngày hạn).');
+    throw new DataChangeError('Thiếu cột bắt buộc. Kiểm tra Họ và tên, Mã hàng, Số lô, Số lượng, Ngày nhận hàng và Ngày trả hàng.');
   }
-  const deliveryColumn = headers.indexOf('ngay giao');
+  const knownNames = new Map(facilities().map(name => [headingKey(name), name]));
   const date1904 = Boolean(workbook.Workbook?.WBProps?.date1904);
   return rows.slice(first + 1).flatMap((row, offset) => {
     if (!row.some(value => text(value))) return [];
@@ -1959,12 +2007,14 @@ function workbookRows(workbook, lib) {
       const cell = sheet[lib.utils.encode_cell({ r: index, c: bounds.s.c + column })];
       return text(cell?.w ?? row[column]);
     };
-    const rawDeliveryDate = deliveryColumn >= 0 ? row[deliveryColumn] : '';
+    const rawDeliveryDate = row[indices.deliveryDate];
     const rawQuantity = text(row[indices.qty]);
     const grouped = /^\d{1,3}([., \u00a0])\d{3}(?:\1\d{3})*$/.test(rawQuantity);
+    const facilityInput = rowText(indices.facility);
+    const facility = knownNames.get(headingKey(facilityInput)) ?? '';
     return [{
       line: index + 1,
-      facility: rowText(indices.facility).toUpperCase(),
+      facility, facilityInput,
       code: rowText(indices.code),
       lot: rowText(indices.lot),
       qty: quantity(grouped ? rawQuantity.replace(/[., \u00a0]/g, '') : rawQuantity),
@@ -1975,7 +2025,7 @@ function workbookRows(workbook, lib) {
 }
 
 function lotKey(item) {
-  return JSON.stringify([item.facility, item.lot.toUpperCase()]);
+  return JSON.stringify([headingKey(item.facility), item.lot.toUpperCase()]);
 }
 
 function makeImportPreview(rows, current) {
@@ -1991,15 +2041,17 @@ function makeImportPreview(rows, current) {
     seen.set(key, (seen.get(key) ?? 0) + 1);
   }
   for (const row of rows) {
-    const { line, ...plan } = row;
+    const { line, facilityInput, ...plan } = row;
     const key = lotKey(plan);
     const previous = existing.get(key);
     let problem = '';
-    if (!/^[A-Z0-9][A-Z0-9 _-]{0,31}$/.test(plan.facility) || plan.facility === 'ALL' || rolesWithAllFacilities.includes(plan.facility)) problem = 'cần mã cơ sở hợp lệ.';
+    if (!isFacilityName(plan.facility)) {
+      problem = facilityInput ? 'không nhận ra họ tên “' + facilityInput + '”.' : 'cần họ và tên cơ sở.';
+    }
     else if (!plan.code || !plan.lot || plan.code.length > 120 || plan.lot.length > 100) problem = 'mã hàng hoặc số lô trống hoặc quá dài.';
     else if (plan.qty === null || plan.qty < 1 || plan.qty > 1000000000) problem = 'số lượng phải là số nguyên lớn hơn 0.';
-    else if (!plan.date) problem = 'ngày hạn không hợp lệ.';
-    else if (plan.deliveryDate === '') problem = 'ngày giao không hợp lệ.';
+    else if (!plan.date) problem = 'ngày trả hàng không hợp lệ.';
+    else if (plan.deliveryDate === '') problem = 'ngày nhận hàng không hợp lệ.';
     else if (seen.get(key) > 1) problem = 'trùng cơ sở và số lô trong tệp.';
     else if (previous === null) problem = 'trùng cơ sở và số lô trong dữ liệu đang lưu.';
     else if (previous && plan.qty < previous.doneQty + previous.waitQty) problem = 'số lượng mới thấp hơn tổng kho đã nhận và đang chờ kho.';
@@ -2054,7 +2106,7 @@ function backupImportPreview(items, current) {
       issues.push(label + ' · trùng lô trong tệp sao lưu.');
       continue;
     }
-    if (!/^[A-Z0-9][A-Z0-9 _-]{0,31}$/.test(item.facility) || ['ALL', ...rolesWithAllFacilities].includes(item.facility) ||
+    if (!isFacilityName(item.facility) ||
         !item.code || item.code.length > 120 || !item.lot || item.lot.length > 100 ||
         lotStatus(item) === 'INVALID' || item.qty > 1000000000 ||
         item.history.length > 400 || (item.date && !normalizeDate(item.date)) ||
@@ -2203,17 +2255,17 @@ function updateExportFields() {
   showMessage('exportMessage', '');
 }
 
-function exportRows(items, includeDeliveryDate = false) {
+function exportRows(items) {
   return items.map(item => ({
-    'Cơ sở': item.facility,
-    'Mã Sản Phẩm': item.code,
-    'Số Lô': item.lot,
-    'Tổng Phải Giao': item.qty,
+    'Họ và tên': item.facility,
+    'Mã hàng': item.code,
+    'Số lô': item.lot,
+    'Số lượng': item.qty,
+    'Ngày nhận hàng': normalizeDate(item.deliveryDate) ? formatDate(item.deliveryDate) : '',
+    'Ngày trả hàng': normalizeDate(item.date) ? formatDate(item.date) : '',
     'Kho Đã Nhận': item.doneQty,
     'Đang Chờ XN': item.waitQty,
     'Chưa báo giao': lotStatus(item) === 'INVALID' ? '' : remaining(item),
-    ...(includeDeliveryDate ? { 'Ngày giao': formatDate(item.deliveryDate) } : {}),
-    'Ngày Hạn': normalizeDate(item.date) ? formatDate(item.date) : '',
     'Trạng Thái': statusLabels[lotStatus(item)]
   }));
 }
@@ -2235,8 +2287,8 @@ async function exportWorkbook(event) {
     const lib = await spreadsheetLibrary();
     if (!exportDialog.open || state.role !== 'ADMIN') return;
     const workbook = lib.utils.book_new();
-    lib.utils.book_append_sheet(workbook, lib.utils.json_to_sheet(exportRows(items, byDeliveryDate)), 'Du_Lieu');
-    const tag = isDay ? (byDeliveryDate ? 'NgayGiao_' : 'HanTra_') + day : period + '_' + calendarDate(now);
+    lib.utils.book_append_sheet(workbook, lib.utils.json_to_sheet(exportRows(items)), 'Du_Lieu');
+    const tag = isDay ? (byDeliveryDate ? 'NgayNhanHang_' : 'NgayTraHang_') + day : period + '_' + calendarDate(now);
     lib.writeFile(workbook, 'HEV_TienDo_' + tag + '.xlsx');
     exportDialog.close();
     toast('Đã xuất ' + number(items.length) + ' lô sang Excel.');
@@ -2470,7 +2522,7 @@ async function createUser(event) {
   const displayName = text($('newDisplayName').value);
   const password = $('newPassword').value;
   const selectedRole = $('newUserRole').value;
-  const role = selectedRole === 'CUSTOM' ? text($('newCustomFacility').value).toUpperCase() : selectedRole;
+  const role = selectedRole === 'CUSTOM' ? facilityName($('newCustomFacility').value) : selectedRole;
   showMessage('createUserMessage', '');
 
   if (!/^[a-z0-9._-]{2,32}$/.test(username)) {
@@ -2488,9 +2540,8 @@ async function createUser(event) {
     $('newPassword').focus();
     return;
   }
-  if ((selectedRole === 'CUSTOM' && rolesWithAllFacilities.includes(role)) || role === 'ALL' ||
-      !/^[A-Z0-9][A-Z0-9 _-]{0,31}$/.test(role) || role === 'CUSTOM') {
-    showMessage('createUserMessage', 'Chọn hoặc nhập mã cơ sở hợp lệ.');
+  if (!isFacilityName(role) && (selectedRole === 'CUSTOM' || !rolesWithAllFacilities.includes(role))) {
+    showMessage('createUserMessage', 'Chọn vai trò hoặc nhập tên cơ sở hợp lệ.');
     return;
   }
 
@@ -2512,6 +2563,41 @@ async function createUser(event) {
     showMessage('createUserMessage', changeError(error));
   } finally {
     $('createUserButton').disabled = false;
+  }
+}
+
+async function createFacilityAccounts(event) {
+  event.preventDefault();
+  const button = $('createFacilityAccounts');
+  const input = $('facilityPasswordPrefix');
+  if (!input.value || button.disabled || state.role !== 'ADMIN') return;
+  const version = sessionVersion;
+  button.disabled = true;
+  showMessage('facilityAccountsMessage', '');
+  try {
+    const prefix = input.value;
+    const roster = await Promise.all([...facilityAccounts].map(async ([login, name]) => {
+      const username = normalizeUsername(login);
+      return { username, displayName: name, role: name, passwordHash: await hashPassword(prefix + username) };
+    }));
+    if (sessionVersion !== version || state.role !== 'ADMIN') return;
+
+    let added = 0;
+    const createdAt = new Date().toISOString();
+    await changeUsers(current => {
+      const existing = new Set(current.map(user => user.username));
+      const missing = roster.filter(user => !existing.has(user.username));
+      added = missing.length;
+      return added ? [...current, ...missing.map(user => ({ ...user, active: true, createdAt }))] : current;
+    });
+    if (sessionVersion !== version) return;
+    showMessage('facilityAccountsMessage', 'Đã tạo ' + number(added) + ' tài khoản. Bỏ qua ' +
+      number(roster.length - added) + ' tên đăng nhập đã có.');
+  } catch (error) {
+    if (sessionVersion === version) showMessage('facilityAccountsMessage', changeError(error));
+  } finally {
+    input.value = '';
+    button.disabled = false;
   }
 }
 
@@ -2554,6 +2640,7 @@ $('newUserRole').addEventListener('change', () => {
   if ($('newUserRole').value === 'CUSTOM') $('newCustomFacility').focus();
 });
 $('createUserForm').addEventListener('submit', createUser);
+$('facilityAccountsForm').addEventListener('submit', createFacilityAccounts);
 $('usersBody').addEventListener('click', async event => {
   const button = event.target.closest('button[data-user-action]');
   if (!button || state.role !== 'ADMIN') return;
